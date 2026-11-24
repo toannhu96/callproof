@@ -1,0 +1,59 @@
+import { sql } from "drizzle-orm";
+import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
+import { MIGRATIONS } from "./migrations.generated";
+import * as schema from "./schema";
+
+export type Db = PgDatabase<PgQueryResultHKT, typeof schema>;
+
+export interface DbHandle {
+  db: Db;
+  /** "neon" in production, "pglite" for local development and tests. */
+  driver: "neon" | "pglite";
+  close: () => Promise<void>;
+}
+
+/** Apply any migrations not yet recorded. Safe to call on every start. */
+export async function migrate(db: Db): Promise<string[]> {
+  await db.execute(sql`create table if not exists _migrations (name text primary key, applied_at timestamptz not null default now())`);
+  const done = await db.execute(sql`select name from _migrations`);
+  const rows = (Array.isArray(done) ? done : (done as { rows: unknown[] }).rows) as { name: string }[];
+  const applied = new Set(rows.map((r) => r.name));
+  const ran: string[] = [];
+  for (const migration of MIGRATIONS) {
+    if (applied.has(migration.name)) continue;
+    for (const statement of migration.statements) await db.execute(sql.raw(statement));
+    await db.execute(sql`insert into _migrations (name) values (${migration.name})`);
+    ran.push(migration.name);
+  }
+  return ran;
+}
+
+/**
+ * Open the database.
+ *  - DATABASE_URL set  -> Neon over HTTP (serverless-friendly, no pool to leak).
+ *  - otherwise         -> PGlite, a real Postgres compiled to WASM, in a local folder.
+ *    Pass `dataDir: "memory://"` for an ephemeral test database.
+ */
+export async function openDb(options: { url?: string; dataDir?: string } = {}): Promise<DbHandle> {
+  const url = options.url ?? process.env.DATABASE_URL;
+  if (url) {
+    const { neon } = await import("@neondatabase/serverless");
+    const { drizzle } = await import("drizzle-orm/neon-http");
+    const db = drizzle(neon(url), { schema }) as unknown as Db;
+    return { db, driver: "neon", close: async () => {} };
+  }
+  const { PGlite } = await import("@electric-sql/pglite");
+  const { drizzle } = await import("drizzle-orm/pglite");
+  const client = new PGlite(options.dataDir ?? process.env.PGLITE_DIR ?? ".pglite");
+  const db = drizzle(client, { schema }) as unknown as Db;
+  await migrate(db);
+  return { db, driver: "pglite", close: () => client.close() };
+}
+
+let cached: Promise<DbHandle> | null = null;
+
+/** Process-wide handle for the web app. */
+export function getDb(): Promise<DbHandle> {
+  cached ??= openDb();
+  return cached;
+}
