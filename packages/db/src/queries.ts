@@ -116,12 +116,12 @@ function callQuery(db: Db) {
 
 export type FeedItem = Awaited<ReturnType<typeof getFeed>>[number];
 
-/** Newest calls first. `before` is a call id for keyset pagination. */
+/** Newest-recorded calls first, ordered by call id so `before` paginates without gaps. */
 export async function getFeed(db: Db, opts: { limit?: number; before?: number; verdict?: "FOLLOW" | "SKIP" | "FADE" | "NO_RECORD" } = {}) {
   const filters = [opts.before ? lt(calls.id, opts.before) : undefined, opts.verdict ? eq(verdicts.label, opts.verdict) : undefined].filter((f) => f !== undefined);
   return callQuery(db)
     .where(filters.length ? and(...filters) : undefined)
-    .orderBy(desc(calls.postTime), desc(calls.id))
+    .orderBy(desc(calls.id))
     .limit(Math.min(opts.limit ?? 30, 100));
 }
 

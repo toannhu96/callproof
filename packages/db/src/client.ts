@@ -44,10 +44,24 @@ export async function openDb(options: { url?: string; dataDir?: string } = {}): 
   }
   const { PGlite } = await import("@electric-sql/pglite");
   const { drizzle } = await import("drizzle-orm/pglite");
-  const client = new PGlite(options.dataDir ?? process.env.PGLITE_DIR ?? ".pglite");
+  const client = new PGlite(options.dataDir ?? process.env.PGLITE_DIR ?? (await defaultDataDir()));
   const db = drizzle(client, { schema }) as unknown as Db;
   await migrate(db);
   return { db, driver: "pglite", close: () => client.close() };
+}
+
+/** `<workspace root>/.pglite`, so the web app and the scripts share one local database. */
+async function defaultDataDir(): Promise<string> {
+  const { existsSync } = await import("node:fs");
+  const { dirname, join } = await import("node:path");
+  let dir = process.cwd();
+  for (let i = 0; i < 6; i++) {
+    if (existsSync(join(dir, "pnpm-workspace.yaml"))) return join(dir, ".pglite");
+    const parent = dirname(dir);
+    if (parent === dir) break;
+    dir = parent;
+  }
+  return join(process.cwd(), ".pglite");
 }
 
 let cached: Promise<DbHandle> | null = null;

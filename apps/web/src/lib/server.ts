@@ -1,0 +1,63 @@
+import "server-only";
+import { timingSafeEqual } from "node:crypto";
+import { getDb } from "@tr/db";
+
+export async function db() {
+  return (await getDb()).db;
+}
+
+/**
+ * Cron routes accept Vercel Cron's `Authorization: Bearer <CRON_SECRET>` only.
+ * With no secret configured the routes are closed, never open.
+ */
+export function isAuthorizedCron(request: Request): boolean {
+  const secret = process.env.CRON_SECRET;
+  if (!secret) return false;
+  const given = request.headers.get("authorization") ?? "";
+  const expected = `Bearer ${secret}`;
+  const a = Buffer.from(given);
+  const b = Buffer.from(expected);
+  return a.length === b.length && timingSafeEqual(a, b);
+}
+
+const ALLOWED_ORIGINS = new Set(["https://coinmarketcap.com", process.env.NEXT_PUBLIC_SITE_URL ?? ""].filter(Boolean));
+
+/** CORS for the public read API: the Community page (where the extension runs) and our own site. */
+export function corsHeaders(request: Request): Record<string, string> {
+  const origin = request.headers.get("origin") ?? "";
+  const allowed = ALLOWED_ORIGINS.has(origin) || origin.startsWith("chrome-extension://") || origin.startsWith("moz-extension://");
+  return {
+    ...(allowed ? { "Access-Control-Allow-Origin": origin } : {}),
+    "Access-Control-Allow-Methods": "GET, OPTIONS",
+    "Access-Control-Allow-Headers": "Content-Type",
+    Vary: "Origin",
+  };
+}
+
+/** Public, short-lived caching so repeated extension lookups hit the CDN, not the database. */
+export const PUBLIC_CACHE = "public, s-maxage=60, stale-while-revalidate=300";
+
+export function json(data: unknown, request: Request, init: { status?: number; cache?: string } = {}) {
+  return Response.json(data, { status: init.status ?? 200, headers: { ...corsHeaders(request), "Cache-Control": init.cache ?? PUBLIC_CACHE } });
+}
+
+/**
+ * Small in-memory token bucket per IP. It limits bursts from one instance;
+ * the CDN cache in front of these routes absorbs ordinary load.
+ */
+const buckets = new Map<string, { tokens: number; at: number }>();
+export function rateLimited(request: Request, perMinute = 120): boolean {
+  const ip = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? "unknown";
+  const now = Date.now();
+  const bucket = buckets.get(ip) ?? { tokens: perMinute, at: now };
+  bucket.tokens = Math.min(perMinute, bucket.tokens + ((now - bucket.at) / 60_000) * perMinute);
+  bucket.at = now;
+  if (bucket.tokens < 1) {
+    buckets.set(ip, bucket);
+    return true;
+  }
+  bucket.tokens -= 1;
+  buckets.set(ip, bucket);
+  if (buckets.size > 5000) buckets.clear();
+  return false;
+}

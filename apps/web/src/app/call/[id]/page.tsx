@@ -1,0 +1,167 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { HORIZONS, REASON_TEXT, receiptToCurl, type VerdictReason } from "@tr/core";
+import { getCall } from "@tr/db";
+import { Avatar, Card, DirectionChip, ResultChip, TextLink, Time, VerdictChip } from "@/components/ui";
+import { cmcPostUrl, signedPct, usd, utc } from "@/lib/format";
+import { db } from "@/lib/server";
+
+async function load(idParam: string) {
+  const id = Number(idParam);
+  if (!Number.isInteger(id) || id <= 0) return null;
+  return getCall(await db(), id);
+}
+
+export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
+  const c = await load((await params).id);
+  // Raised here, before streaming starts, so the response status is a real 404.
+  if (!c) notFound();
+  return { title: `${c.nickname} on ${c.symbol}`, description: `Evidence for one graded call on ${c.symbol}.` };
+}
+
+export default async function CallPage({ params }: { params: Promise<{ id: string }> }) {
+  const c = await load((await params).id);
+  if (!c) notFound();
+  const isDemo = c.postId.startsWith("demo-");
+  const reasons = (c.verdictRow?.reasons ?? []) as VerdictReason[];
+
+  return (
+    <>
+      <nav aria-label="Breadcrumb" className="mb-4 text-sm text-ink-3">
+        <Link href="/" className="underline underline-offset-2">
+          Feed
+        </Link>{" "}
+        / Call #{c.callId}
+      </nav>
+
+      <Card className="mb-6 p-5">
+        <div className="flex items-center gap-3">
+          <Avatar name={c.nickname} />
+          <div className="min-w-0">
+            <Link href={`/author/${c.authorId}`} className="font-semibold hover:underline">
+              {c.nickname}
+            </Link>
+            <div className="text-sm">
+              <Time date={c.postTime} /> <span className="text-ink-3">· {utc(c.postTime)}</span>
+            </div>
+          </div>
+        </div>
+        <blockquote className="mt-4 border-l-2 border-border pl-4 text-[15px] break-words whitespace-pre-line">{c.post.text}</blockquote>
+        <div className="mt-4 flex flex-wrap items-center gap-2">
+          <span className="rounded-md bg-surface-2 px-2 py-0.5 text-xs font-semibold">{c.symbol}</span>
+          <DirectionChip direction={c.direction} />
+          <span className="text-sm text-ink-3">{c.directionSource === "declared_tag" ? "Direction from the author's own tag" : "Direction read from the text by the classifier"}</span>
+        </div>
+        {!isDemo ? (
+          <p className="mt-3 text-sm">
+            <TextLink href={cmcPostUrl(c.postId)} external>
+              Original post on CoinMarketCap
+            </TextLink>
+          </p>
+        ) : null}
+      </Card>
+
+      <div className="mb-6 grid gap-4 md:grid-cols-2">
+        <Card className="p-5">
+          <h2 className="text-base font-semibold">Verdict when posted</h2>
+          <div className="mt-2">
+            <VerdictChip verdict={c.verdictRow?.label ?? null} />
+          </div>
+          <ul className="mt-3 list-disc space-y-1 pl-5 text-sm text-ink-2">
+            {reasons.length > 0 ? reasons.map((r) => <li key={r}>{REASON_TEXT[r] ?? r}</li>) : <li>No verdict was recorded for this call.</li>}
+          </ul>
+          <p className="mt-3 text-sm text-ink-3">Issued from the author's record as it stood at the time, by fixed rules. No model chose this label.</p>
+          <dl className="num mt-3 grid grid-cols-2 gap-x-4 gap-y-1 text-sm">
+            <dt className="text-ink-3">Move in the hour before</dt>
+            <dd className="text-right">{signedPct(c.call.drift1hPct)}</dd>
+            <dt className="text-ink-3">Move in the 24h before</dt>
+            <dd className="text-right">{signedPct(c.call.drift24hPct)}</dd>
+            <dt className="text-ink-3">Specificity (0–3)</dt>
+            <dd className="text-right">{c.post.specificity === null ? "–" : c.post.specificity.toFixed(1)}</dd>
+            <dt className="text-ink-3">Call probability</dt>
+            <dd className="text-right">{c.post.callProbability === null ? "–" : c.post.callProbability.toFixed(2)}</dd>
+          </dl>
+        </Card>
+
+        <Card className="p-5">
+          <h2 className="text-base font-semibold">What happened</h2>
+          <p className="num mt-2 text-sm text-ink-2">
+            Price at post: <strong className="text-ink">{usd(c.call.entryPrice)}</strong>
+            {c.call.entryPriceAt ? <span className="text-ink-3"> (snapshot at {utc(c.call.entryPriceAt)})</span> : <span className="text-ink-3"> (no snapshot close enough to the post time)</span>}
+          </p>
+          <table className="mt-3 w-full text-sm">
+            <thead className="text-left text-xs tracking-wide text-ink-3 uppercase">
+              <tr>
+                <th scope="col" className="py-1 font-medium">
+                  After
+                </th>
+                <th scope="col" className="py-1 text-right font-medium">
+                  Price
+                </th>
+                <th scope="col" className="py-1 text-right font-medium">
+                  Result
+                </th>
+                <th scope="col" className="py-1 text-right font-medium">
+                  vs BTC
+                </th>
+                <th scope="col" className="py-1 text-right font-medium">
+                  Outcome
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {HORIZONS.map((h) => {
+                const o = c.outcomes.find((x) => x.horizon === h.key);
+                return (
+                  <tr key={h.key} className="border-t border-border">
+                    <th scope="row" className="py-2 text-left font-normal">
+                      {h.key}
+                    </th>
+                    <td className="py-2 text-right">{usd(o?.exitPrice)}</td>
+                    <td className="py-2 text-right">{signedPct(o?.directionalReturnPct)}</td>
+                    <td className="py-2 text-right">{signedPct(o?.alphaVsBtcPct)}</td>
+                    <td className="py-2 text-right">
+                      <ResultChip status={o?.status ?? null} result={o?.result ?? null} />
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+          <p className="mt-3 text-sm text-ink-3">"Result" is the coin's move in the direction of the call. "vs BTC" subtracts the same stance on Bitcoin over the same window.</p>
+        </Card>
+      </div>
+
+      <section aria-labelledby="receipts-title">
+        <h2 id="receipts-title" className="text-lg font-semibold">
+          Receipts
+        </h2>
+        <p className="mt-1 mb-3 max-w-prose text-sm text-ink-2">The CoinMarketCap API calls behind the numbers above. Run any command with your own key to check it; the hash is the SHA-256 of the response body we received.</p>
+        {c.receipts.length === 0 ? (
+          <Card className="p-4 text-sm text-ink-3">No receipts are linked to this call.</Card>
+        ) : (
+          <ul className="space-y-3">
+            {c.receipts.map((r) => (
+              <li key={r.id}>
+                <Card className="p-4 text-sm">
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                    <code className="font-mono font-semibold break-all">{r.endpoint}</code>
+                    <span className="num text-ink-3">
+                      HTTP {r.httpStatus} · {r.creditCount ?? 0} {r.creditCount === 1 ? "credit" : "credits"} · {r.elapsedMs} ms · {utc(r.fetchedAt)}
+                    </span>
+                    {r.params.demo === "true" ? <span className="rounded bg-warn-soft px-1.5 py-0.5 text-xs font-semibold text-warn">Demo: not a real call</span> : null}
+                  </div>
+                  <pre className="mt-2 overflow-x-auto rounded-lg bg-surface-2 p-3 font-mono text-xs" tabIndex={0}>
+                    {receiptToCurl(r)}
+                  </pre>
+                  <p className="mt-2 font-mono text-xs break-all text-ink-3">sha256 {r.bodySha256}</p>
+                </Card>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+    </>
+  );
+}

@@ -1,0 +1,171 @@
+import Link from "next/link";
+import type { ReactNode } from "react";
+import { timeAgo, utc } from "@/lib/format";
+
+/* Icons are inline SVG so no icon font or extra request is needed. */
+const paths = {
+  up: "M12 19V5m0 0l-6 6m6-6l6 6",
+  down: "M12 5v14m0 0l6-6m-6 6l-6-6",
+  check: "M5 12.5l4.5 4.5L19 7.5",
+  x: "M6 6l12 12M18 6L6 18",
+  minus: "M5 12h14",
+  clock: "M12 7v5l3 2M21 12a9 9 0 11-18 0 9 9 0 0118 0z",
+  question: "M9.5 9a2.5 2.5 0 114 2c-.9.6-1.5 1.2-1.5 2.5M12 17h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z",
+  swap: "M7 7h11m0 0l-3-3m3 3l-3 3M17 17H6m0 0l3 3m-3-3l3-3",
+  external: "M14 5h5v5m0-5l-8 8M10 7H6a1 1 0 00-1 1v10a1 1 0 001 1h10a1 1 0 001-1v-4",
+} as const;
+
+export function Icon({ name, className = "size-3.5" }: { name: keyof typeof paths; className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden="true">
+      <path d={paths[name]} />
+    </svg>
+  );
+}
+
+const chip = "inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-semibold whitespace-nowrap";
+
+/** Direction is always icon + word, never colour alone. */
+export function DirectionChip({ direction }: { direction: "bullish" | "bearish" }) {
+  return direction === "bullish" ? (
+    <span className={`${chip} bg-good-soft text-good`}>
+      <Icon name="up" /> Bullish
+    </span>
+  ) : (
+    <span className={`${chip} bg-bad-soft text-bad`}>
+      <Icon name="down" /> Bearish
+    </span>
+  );
+}
+
+const VERDICTS = {
+  FOLLOW: { label: "Follow", icon: "check", cls: "bg-good-soft text-good", hint: "Reliable track record, and this call is not late or vague." },
+  SKIP: { label: "Skip", icon: "minus", cls: "bg-neutral-soft text-ink-2", hint: "Nothing here justifies acting on this call." },
+  FADE: { label: "Fade", icon: "swap", cls: "bg-bad-soft text-bad", hint: "This author has been reliably wrong." },
+  NO_RECORD: { label: "No record", icon: "question", cls: "bg-neutral-soft text-ink-3", hint: "No graded calls from this author yet." },
+} as const;
+
+export function VerdictChip({ verdict }: { verdict: keyof typeof VERDICTS | null }) {
+  const v = VERDICTS[verdict ?? "NO_RECORD"];
+  return (
+    <span className={`${chip} ${v.cls}`} title={v.hint}>
+      <Icon name={v.icon} /> {v.label}
+    </span>
+  );
+}
+
+export function ResultChip({ status, result }: { status: "graded" | "missing" | null; result: "hit" | "miss" | "flat" | null }) {
+  if (status === null)
+    return (
+      <span className={`${chip} bg-neutral-soft text-ink-3`}>
+        <Icon name="clock" /> Open
+      </span>
+    );
+  if (status === "missing")
+    return (
+      <span className={`${chip} bg-warn-soft text-warn`} title="No price was recorded close enough to grade this call.">
+        <Icon name="question" /> No price
+      </span>
+    );
+  if (result === "hit")
+    return (
+      <span className={`${chip} bg-good-soft text-good`}>
+        <Icon name="check" /> Hit
+      </span>
+    );
+  if (result === "miss")
+    return (
+      <span className={`${chip} bg-bad-soft text-bad`}>
+        <Icon name="x" /> Miss
+      </span>
+    );
+  return (
+    <span className={`${chip} bg-neutral-soft text-ink-2`} title="The price barely moved; counted as neither hit nor miss.">
+      <Icon name="minus" /> Flat
+    </span>
+  );
+}
+
+/** Relative time with the exact UTC timestamp on hover and for assistive tech. */
+export function Time({ date }: { date: Date }) {
+  return (
+    <time dateTime={date.toISOString()} title={utc(date)} className="text-ink-3">
+      {timeAgo(date)}
+    </time>
+  );
+}
+
+export function Avatar({ name, size = 36 }: { name: string; size?: number }) {
+  // Initial-based avatar: no third-party image request, so no tracking and no layout shift.
+  const hue = [...name].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 360, 7);
+  return (
+    <span
+      aria-hidden="true"
+      className="inline-flex shrink-0 items-center justify-center rounded-full font-semibold text-white"
+      style={{ width: size, height: size, fontSize: size * 0.42, background: `oklch(0.55 0.11 ${hue})` }}
+    >
+      {name.replace(/^demo_/, "").charAt(0).toUpperCase()}
+    </span>
+  );
+}
+
+export function Card({ children, className = "" }: { children: ReactNode; className?: string }) {
+  return <div className={`rounded-xl border border-border bg-surface ${className}`}>{children}</div>;
+}
+
+export function Stat({ label, value, sub }: { label: string; value: ReactNode; sub?: ReactNode }) {
+  return (
+    <Card className="p-4">
+      <div className="text-xs font-medium tracking-wide text-ink-3 uppercase">{label}</div>
+      <div className="num mt-1 text-2xl font-semibold">{value}</div>
+      {sub ? <div className="mt-0.5 text-sm text-ink-2">{sub}</div> : null}
+    </Card>
+  );
+}
+
+/** A hit rate with its sample size always attached; thin samples are visibly muted. */
+export function HitRate({ hits, decided, minForConfidence = 10 }: { hits: number; decided: number; minForConfidence?: number }) {
+  if (decided === 0) return <span className="text-ink-3">No graded calls</span>;
+  const thin = decided < minForConfidence;
+  return (
+    <span className={thin ? "text-ink-3" : "text-ink"} title={thin ? `Only ${decided} graded calls: too few to rank.` : undefined}>
+      <span className="num font-semibold">{Math.round((hits / decided) * 100)}%</span>{" "}
+      <span className="num text-ink-3">
+        ({hits}/{decided})
+      </span>
+    </span>
+  );
+}
+
+export function EmptyState({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <Card className="p-8 text-center">
+      <h2 className="text-base font-semibold">{title}</h2>
+      <div className="mx-auto mt-2 max-w-prose text-sm text-ink-2">{children}</div>
+    </Card>
+  );
+}
+
+export function PageHeader({ title, lead }: { title: string; lead?: ReactNode }) {
+  return (
+    <header className="mb-6">
+      <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">{title}</h1>
+      {lead ? <p className="mt-2 max-w-prose text-ink-2">{lead}</p> : null}
+    </header>
+  );
+}
+
+export function TextLink({ href, children, external }: { href: string; children: ReactNode; external?: boolean }) {
+  const cls = "font-medium text-accent underline decoration-1 underline-offset-2 hover:decoration-2";
+  return external ? (
+    <a href={href} target="_blank" rel="noopener noreferrer" className={`${cls} inline-flex items-center gap-1`}>
+      {children}
+      <Icon name="external" className="size-3" />
+      <span className="sr-only">(opens in a new tab)</span>
+    </a>
+  ) : (
+    <Link href={href} className={cls}>
+      {children}
+    </Link>
+  );
+}
