@@ -1,0 +1,48 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+  schedule:
+    - cron: "17 6 * * *"
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm typecheck
+      - run: pnpm test
+      - run: pnpm --filter @tr/web build
+      - run: pnpm --filter @tr/extension build
+      - name: Scan history for secrets
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  live-api:
+    # One real CoinMarketCap call per push and per day; the key never reaches the log.
+    runs-on: ubuntu-latest
+    if: github.event_name != 'pull_request'
+    steps:
+      - name: Call /v1/key/info
+        env:
+          CMC_PRO_API_KEY: ${{ secrets.CMC_PRO_API_KEY }}
+        run: |
+          if [ -z "$CMC_PRO_API_KEY" ]; then echo "CMC_PRO_API_KEY secret not set; skipping." >> "$GITHUB_STEP_SUMMARY"; exit 0; fi
+          body=$(curl -sS -w '\n%{http_code}' -H "X-CMC_PRO_API_KEY: $CMC_PRO_API_KEY" https://pro-api.coinmarketcap.com/v1/key/info)
+          code=$(printf '%s' "$body" | tail -n1)
+          credits=$(printf '%s' "$body" | sed '$d' | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{try{console.log(JSON.parse(s).status.credit_count)}catch{console.log("unreadable")}})')
+          echo "GET /v1/key/info -> HTTP $code, credit_count $credits" >> "$GITHUB_STEP_SUMMARY"
+          test "$code" = "200"
