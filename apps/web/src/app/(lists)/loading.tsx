@@ -1,3 +1,6 @@
+// Skeleton for the feed and leaderboard only. Detail routes have no loading boundary on
+// purpose: a missing author or call must answer with a real HTTP 404, which a streamed
+// skeleton would turn into a 200.
 export default function Loading() {
   return (
     <div role="status" aria-live="polite" className="space-y-4">

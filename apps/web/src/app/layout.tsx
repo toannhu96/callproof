@@ -54,7 +54,8 @@ export default function RootLayout({ children }: { children: ReactNode }) {
         </a>
         <DataBanner />
         <header className="border-b border-border bg-surface">
-          <div className="mx-auto flex max-w-5xl items-center gap-3 px-4 py-3">
+          {/* One nav for every width: beside the logo on wide screens, a scrollable second row on narrow ones. */}
+          <div className="mx-auto flex max-w-5xl flex-wrap items-center gap-x-3 gap-y-2 px-4 py-3">
             <Link href="/" className="mr-auto flex items-center gap-2 font-semibold tracking-tight">
               <svg viewBox="0 0 24 24" className="size-6 text-accent" fill="none" stroke="currentColor" strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                 <path d="M4 18l5-6 4 3 7-9" />
@@ -62,22 +63,15 @@ export default function RootLayout({ children }: { children: ReactNode }) {
               </svg>
               Track Record
             </Link>
-            <nav aria-label="Main" className="hidden items-center gap-1 sm:flex">
+            <nav aria-label="Main" className="order-last -mx-2 flex w-[calc(100%+1rem)] items-center gap-1 overflow-x-auto sm:order-none sm:mx-0 sm:w-auto">
               {NAV.map((item) => (
-                <Link key={item.href} href={item.href} className="rounded-lg px-3 py-1.5 text-sm font-medium text-ink-2 hover:bg-surface-2 hover:text-ink">
+                <Link key={item.href} href={item.href} className="rounded-lg px-3 py-1.5 text-sm font-medium whitespace-nowrap text-ink-2 hover:bg-surface-2 hover:text-ink">
                   {item.label}
                 </Link>
               ))}
             </nav>
             <ThemeToggle />
           </div>
-          <nav aria-label="Main" className="flex gap-1 overflow-x-auto border-t border-border px-2 py-1.5 sm:hidden">
-            {NAV.map((item) => (
-              <Link key={item.href} href={item.href} className="rounded-lg px-3 py-1.5 text-sm font-medium whitespace-nowrap text-ink-2">
-                {item.label}
-              </Link>
-            ))}
-          </nav>
         </header>
         <main id="main" className="mx-auto max-w-5xl px-4 py-8">
           {children}

@@ -1,7 +1,7 @@
 import { createCmcClient, type ApiReceipt, type Classification } from "@tr/core";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { getBadges, getCall, getDataMode, getFeed, getLeaderboard, getOverview, getVerdictScorecard, gradeOnce, openDb, recordOnce, seedDemo, type DbHandle } from "../src";
+import { getBadges, getCall, getDataMode, getFeed, getLatestGradedCallId, getLeaderboard, getOverview, getVerdictScorecard, gradeOnce, openDb, recordOnce, seedDemo, type DbHandle } from "../src";
 import { apiReceipts, calls, outcomes, posts, priceSnapshots, verdicts } from "../src/schema";
 
 const T0 = Date.UTC(2026, 10, 24, 12, 0, 0);
@@ -176,6 +176,11 @@ describe("demo seed", () => {
     expect(firstDay.every((f) => f.label === "NO_RECORD")).toBe(true);
     // Later on, with records built up, the engine does issue other labels.
     expect(new Set(all.map((f) => f.label)).size).toBeGreaterThan(1);
+
+    // The newest calls are still open, so the latest graded call is an older one.
+    const latestGraded = await getLatestGradedCallId(handle.db);
+    expect(latestGraded).not.toBeNull();
+    expect(latestGraded!).toBeLessThan(Math.max(...(await handle.db.select({ id: calls.id }).from(calls)).map((c) => c.id)));
 
     const scorecard = await getVerdictScorecard(handle.db);
     expect(scorecard.length).toBeGreaterThan(0);

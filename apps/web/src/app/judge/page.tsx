@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { getDataMode, getFeed, getLeaderboard, getOverview, getRecentReceipts } from "@tr/db";
+import { getDataMode, getLatestGradedCallId, getLeaderboard, getOverview, getRecentReceipts } from "@tr/db";
 import { receiptToCurl } from "@tr/core";
 import { Card, PageHeader, TextLink } from "@/components/ui";
 import { timeAgo, utc } from "@/lib/format";
@@ -9,8 +9,7 @@ export const metadata: Metadata = { title: "Verify it in 60 seconds", descriptio
 
 export default async function JudgePage() {
   const d = await db();
-  const [mode, overview, feed, board, receipts] = await Promise.all([getDataMode(d), getOverview(d), getFeed(d, { limit: 50 }), getLeaderboard(d), getRecentReceipts(d, 5)]);
-  const gradedCall = feed.find((f) => f.outcomeStatus === "graded");
+  const [mode, overview, gradedCallId, board, receipts] = await Promise.all([getDataMode(d), getOverview(d), getLatestGradedCallId(d), getLeaderboard(d), getRecentReceipts(d, 5)]);
   const topAuthor = board.find((r) => r.ranked);
   const lastRun = overview.lastRecordRun;
 
@@ -28,9 +27,9 @@ export default async function JudgePage() {
     },
     {
       title: "Open one graded call and re-run its API calls",
-      body: gradedCall ? (
+      body: gradedCallId !== null ? (
         <>
-          <TextLink href={`/call/${gradedCall.callId}`}>Call #{gradedCall.callId}</TextLink> shows the post, the price at post time, the outcome, and a curl command for each CoinMarketCap request behind it.
+          <TextLink href={`/call/${gradedCallId}`}>Call #{gradedCallId}</TextLink> shows the post, the price at post time, the outcome, and a curl command for each CoinMarketCap request behind it.
         </>
       ) : (
         <>No call has been graded yet. The first grades appear one hour after the first calls are recorded.</>

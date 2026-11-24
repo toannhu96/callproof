@@ -35,6 +35,10 @@ export default async function CallPage({ params }: { params: Promise<{ id: strin
         / Call #{c.callId}
       </nav>
 
+      <h1 className="mb-4 text-2xl font-semibold tracking-tight">
+        {c.nickname}'s {c.direction} call on {c.symbol}
+      </h1>
+
       <Card className="mb-6 p-5">
         <div className="flex items-center gap-3">
           <Avatar name={c.nickname} />

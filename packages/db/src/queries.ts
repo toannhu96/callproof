@@ -237,3 +237,14 @@ export async function getCreditsUsedSince(db: Db, since: Date) {
   const [row] = await db.select({ n: sql<number>`coalesce(sum(${apiReceipts.creditCount}), 0)::int` }).from(apiReceipts).where(sql`${apiReceipts.fetchedAt} >= ${since}`);
   return row?.n ?? 0;
 }
+
+/** Id of the most recent call that has a graded outcome at the primary horizon, if any. */
+export async function getLatestGradedCallId(db: Db): Promise<number | null> {
+  const [row] = await db
+    .select({ callId: outcomes.callId })
+    .from(outcomes)
+    .where(and(eq(outcomes.horizon, PRIMARY_HORIZON), eq(outcomes.status, "graded")))
+    .orderBy(desc(outcomes.callId))
+    .limit(1);
+  return row?.callId ?? null;
+}
