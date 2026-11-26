@@ -39,8 +39,18 @@ export interface CmcClientOptions {
 }
 
 const RETRYABLE = new Set([429, 500, 502, 503, 504]);
-/** CMC error codes meaning "your plan does not include this", which retrying cannot fix. */
-const PLAN_ERRORS = new Set(["1006", "1013", "1014"]);
+/**
+ * CMC error codes that retrying cannot fix: problems with the key or plan.
+ * 1001 invalid key, 1002 missing key, 1003 plan needs payment, 1004 plan expired
+ * (seen live with HTTP 402), 1005 key required, 1006 endpoint not in plan,
+ * 1007 key disabled, 1013/1014 outside the plan's data window.
+ */
+const PLAN_ERRORS = new Set(["1001", "1002", "1003", "1004", "1005", "1006", "1007", "1013", "1014"]);
+
+/** True when the key itself cannot be used (as opposed to one endpoint being outside the plan). */
+export function isKeyUnusable(error: unknown): boolean {
+  return error instanceof CmcError && error.kind === "plan" && ["1001", "1002", "1003", "1004", "1005", "1007"].includes(error.receipt?.errorCode ?? "");
+}
 
 export function createCmcClient(options: CmcClientOptions) {
   const doFetch = options.fetch ?? fetch;
@@ -75,7 +85,8 @@ export function createCmcClient(options: CmcClientOptions) {
       } catch {
         // Some refusals are HTML, not JSON; the receipt still records them.
       }
-      const status = (json as { status?: { error_code?: unknown; credit_count?: unknown } } | null)?.status;
+      const status = (json as { status?: { error_code?: unknown; credit_count?: unknown; error_message?: unknown } } | null)?.status;
+      const apiMessage = typeof status?.error_message === "string" && status.error_message ? `: ${status.error_message}` : "";
       const errorCode = status?.error_code == null ? null : String(status.error_code);
       const receipt: ApiReceipt = {
         endpoint,
@@ -92,11 +103,11 @@ export function createCmcClient(options: CmcClientOptions) {
 
       if (res.ok && errorCode !== null && errorCode !== "0") {
         // CMC can answer HTTP 200 with a non-zero error_code.
-        throw new CmcError(`${endpoint} returned error_code ${errorCode}`, PLAN_ERRORS.has(errorCode) ? "plan" : "http", receipt);
+        throw new CmcError(`${endpoint} returned error_code ${errorCode}${apiMessage}`, PLAN_ERRORS.has(errorCode) ? "plan" : "http", receipt);
       }
       if (!res.ok) {
         const kind = errorCode && PLAN_ERRORS.has(errorCode) ? "plan" : "http";
-        lastError = new CmcError(`${endpoint} returned HTTP ${res.status} (error_code ${errorCode ?? "none"})`, kind, receipt);
+        lastError = new CmcError(`${endpoint} returned HTTP ${res.status} (error_code ${errorCode ?? "none"})${apiMessage}`, kind, receipt);
         if (kind === "plan" || !RETRYABLE.has(res.status) || attempt === maxAttempts) throw lastError;
         await sleep(backoffMs * 2 ** (attempt - 1));
         continue;

@@ -57,7 +57,8 @@ export const VERDICT = {
 
 export const RECORDER = {
   topCoins: 30,
-  trendingTokens: 20,
+  /** The live API rejects anything above 5 ("limit must be an integer between 1 and 5"). */
+  trendingTokens: 5,
   /** Hard stop: never spend more than this share of the daily credit budget. */
   maxDailyCreditShare: 0.9,
 } as const;

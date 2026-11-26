@@ -46,6 +46,21 @@ published reference and has not been confirmed against a live response.
 
 10. **CMC AI coin insights are Enterprise-only.** (docs) This rules them out for most builders.
 
+11. **An expired plan answers HTTP 402 with `error_code` sometimes a number, sometimes a string.** (live, 2026-11-26)
+    With the same key, `posts/latest` returned `"error_code": 1004` and
+    `quotes/latest` returned `"error_code": "1004"`, both with "Your API Key's
+    subscription plan has expired." Consumers must compare as strings.
+
+12. **`/v1/key/info` returns HTTP 200 and full plan details for an expired key.** (live, 2026-11-26)
+    The only sign is a free-text `status.notice` ("your API Key subscription has
+    expired and will be disabled shortly…"). There is no machine-readable plan
+    status or plan name, so a health check that reads `key/info` reports the key
+    as fine while every data endpoint refuses it.
+
+13. **`community/trending/token` caps `limit` at 5, undocumented.** (live, 2026-11-26)
+    `limit=10` returned HTTP 400, "limit must be an integer between 1 and 5". The
+    reference gives no range.
+
 ## What worked well
 
 - **`fundingSource` on holder rows.** (live) 85 of the top 100 PEPE holders carried one. It makes wallet clustering possible without an indexer.
@@ -54,8 +69,19 @@ published reference and has not been confirmed against a live response.
 - **0-credit Community endpoints.** (docs) Polling them every five minutes costs nothing.
 - **Stable `data-test` hooks on the Community page** (`post-item`, `post-handle`, `post-coin`). (live, 2026-11-24) They are what makes a small, robust extension possible.
 
-## To add after the Phase 0 probe
+## Phase 0 probe, 2026-11-26
 
-Results of `pnpm probe` with a real key: which of the findings marked **docs**
-hold against live responses, how far `last_score` pages back, and which
-endpoints the hackathon Startup tier refuses.
+Run with the team's key. Raw responses: `fixtures/2026-11-26-expired-key/`.
+
+| Probe | Result |
+|---|---|
+| `/v1/key/info` | HTTP 200; monthly limit 450,000; notice that the subscription has expired |
+| `/v1/content/posts/latest`, `/posts/top` | HTTP 402, error 1004 (plan expired) |
+| `/v3/cryptocurrency/quotes/latest`, `/quotes/historical` | HTTP 402, error 1004 |
+| `POST /v1/dex/holders/list` | HTTP 402, error 1004 |
+| `/v1/community/trending/token?limit=10` | HTTP 400, limit must be 1–5 (finding 13) |
+
+No credits were charged. The findings marked **docs** above are still
+unconfirmed: they need a working key. To add once the key works: whether posts
+carry the Bullish/Bearish tag or a stable author id, how far `last_score` pages
+back, and which endpoints the hackathon Startup tier refuses.

@@ -1,4 +1,4 @@
-import { classifyPost, createCmcClient, RECORDER } from "@tr/core";
+import { classifyPost, CmcError, createCmcClient, isKeyUnusable, RECORDER } from "@tr/core";
 import { getCreditsUsedSince, recordOnce } from "@tr/db";
 import { db, isAuthorizedCron } from "@/lib/server";
 
@@ -30,6 +30,13 @@ export async function GET(request: Request) {
     });
     return Response.json({ ok: true, classifier: openaiKey ? "decisions-api" : "declared-tags-only", stats });
   } catch (e) {
+    if (isKeyUnusable(e)) {
+      const err = e as CmcError;
+      return Response.json(
+        { ok: false, error: "CoinMarketCap refused the API key", errorCode: err.receipt?.errorCode, httpStatus: err.receipt?.httpStatus, detail: err.message },
+        { status: 503 },
+      );
+    }
     return Response.json({ ok: false, error: e instanceof Error ? e.message : "recorder failed" }, { status: 500 });
   }
 }

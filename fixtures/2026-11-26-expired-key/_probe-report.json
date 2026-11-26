@@ -1,0 +1,62 @@
+{
+  "ranAt": "2026-11-26T04:16:54.450Z",
+  "keyFingerprint": "fca22fbb",
+  "results": [
+    {
+      "name": "key-info",
+      "question": "Which plan and credit limits does this key have?",
+      "answer": "daily limit n/a, monthly limit 450000",
+      "httpStatus": 200,
+      "errorCode": "0",
+      "credits": 0
+    },
+    {
+      "name": "posts-latest-btc",
+      "question": "Does posts/latest work on this plan?",
+      "answer": "NO: recorder cannot start on this plan",
+      "httpStatus": 402,
+      "errorCode": "1004",
+      "credits": 0
+    },
+    {
+      "name": "posts-top-btc",
+      "question": "Does posts/top work on this plan?",
+      "answer": "no",
+      "httpStatus": 402,
+      "errorCode": "1004",
+      "credits": 0
+    },
+    {
+      "name": "community-trending-token",
+      "question": "Does community trending tokens work, and what shape is it?",
+      "answer": "no",
+      "httpStatus": 400,
+      "errorCode": "400",
+      "credits": 0
+    },
+    {
+      "name": "quotes-latest",
+      "question": "Does batched quotes/latest work?",
+      "answer": "no",
+      "httpStatus": 402,
+      "errorCode": "1004",
+      "credits": 0
+    },
+    {
+      "name": "quotes-historical",
+      "question": "Can we fetch historical quotes (needed to grade backfilled posts)?",
+      "answer": "NO: grade only from our own snapshots",
+      "httpStatus": 402,
+      "errorCode": "1004",
+      "credits": 0
+    },
+    {
+      "name": "holders-kol-pepe",
+      "question": "Does the holders list return KOL-tagged wallets?",
+      "answer": "no",
+      "httpStatus": 402,
+      "errorCode": "1004",
+      "credits": 0
+    }
+  ]
+}

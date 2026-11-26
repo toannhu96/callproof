@@ -73,13 +73,16 @@ async function probe(name: string, question: string, path: string, judge: (r: { 
 }
 
 const ok = (r: { status: number; json: any }) => r.status === 200 && String(r.json?.status?.error_code ?? "0") === "0";
+const why = (r: { json: any }) => (r.json?.status?.error_message ? ` (${r.json.status.error_message})` : "");
 
 await probe("key-info", "Which plan and credit limits does this key have?", "/v1/key/info", (r) =>
-  ok(r) ? `daily limit ${r.json.data?.plan?.credit_limit_daily ?? "n/a"}, monthly limit ${r.json.data?.plan?.credit_limit_monthly ?? "n/a"}` : "refused",
+  ok(r)
+    ? `daily limit ${r.json.data?.plan?.credit_limit_daily ?? "n/a"}, monthly limit ${r.json.data?.plan?.credit_limit_monthly ?? "n/a"}${r.json.status?.notice ? ` | NOTICE: ${r.json.status.notice}` : ""}`
+    : "refused",
 );
 
 const posts = await probe("posts-latest-btc", "Does posts/latest work on this plan?", "/v1/content/posts/latest?id=1", (r) =>
-  ok(r) ? `yes, ${r.json.data?.list?.length ?? 0} posts` : "NO: recorder cannot start on this plan",
+  ok(r) ? `yes, ${r.json.data?.list?.length ?? 0} posts` : "NO: recorder cannot start on this plan" + why(r),
 );
 
 const list: any[] = posts?.json?.data?.list ?? [];
@@ -122,25 +125,25 @@ if (list.length > 0) {
   });
 }
 
-await probe("posts-top-btc", "Does posts/top work on this plan?", "/v1/content/posts/top?id=1", (r) => (ok(r) ? `yes, ${r.json.data?.list?.length ?? 0} posts` : "no"));
-await probe("community-trending-token", "Does community trending tokens work, and what shape is it?", "/v1/community/trending/token?limit=10", (r) =>
+await probe("posts-top-btc", "Does posts/top work on this plan?", "/v1/content/posts/top?id=1", (r) => (ok(r) ? `yes, ${r.json.data?.list?.length ?? 0} posts` : "no" + why(r)));
+await probe("community-trending-token", "Does community trending tokens work, and what shape is it?", "/v1/community/trending/token?limit=5", (r) =>
   ok(r) ? `yes; data is ${Array.isArray(r.json.data) ? `an array of ${r.json.data.length}` : typeof r.json.data}` : "no",
 );
-await probe("quotes-latest", "Does batched quotes/latest work?", "/v3/cryptocurrency/quotes/latest?id=1,1027&convert=USD", (r) => (ok(r) ? "yes" : "no"));
+await probe("quotes-latest", "Does batched quotes/latest work?", "/v3/cryptocurrency/quotes/latest?id=1,1027&convert=USD", (r) => (ok(r) ? "yes" : "no" + why(r)));
 
 const dayAgo = new Date(Date.now() - 24 * 3_600_000).toISOString();
 await probe(
   "quotes-historical",
   "Can we fetch historical quotes (needed to grade backfilled posts)?",
   `/v3/cryptocurrency/quotes/historical?id=1&time_start=${dayAgo}&interval=1h&count=5`,
-  (r) => (ok(r) ? "yes: backfilled posts can be graded" : "NO: grade only from our own snapshots"),
+  (r) => (ok(r) ? "yes: backfilled posts can be graded" : "NO: grade only from our own snapshots" + why(r)),
 );
 
 await probe(
   "holders-kol-pepe",
   "Does the holders list return KOL-tagged wallets?",
   "/v1/dex/holders/list",
-  (r) => (ok(r) ? `${r.json.data?.holders?.length ?? 0} KOL-tagged holders for PEPE on Ethereum` : "no"),
+  (r) => (ok(r) ? `${r.json.data?.holders?.length ?? 0} KOL-tagged holders for PEPE on Ethereum` : "no" + why(r)),
   { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ tokenAddress: "0x6982508145454ce325ddbe47a25d4ec3d2311933", platform: "ethereum", tag: "tag_kol" }) },
 );
 

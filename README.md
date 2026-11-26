@@ -9,9 +9,10 @@ and keeps a public record per author.
 
 Entry for *Build with CMC: API Hackathon, Round 2*.
 
-> **Status: built and tested locally on synthetic demo data.** No live
-> CoinMarketCap data has been recorded yet, so this README makes no claim about
-> real authors. See [What is not done yet](#what-is-not-done-yet).
+> **Status: built and tested locally on synthetic demo data.** A first live run
+> on 2026-11-26 found the team's CoinMarketCap key expired (HTTP 402, error 1004),
+> so no live data has been recorded yet and this README makes no claim about real
+> authors. See [What is not done yet](#what-is-not-done-yet).
 
 ## What it does
 
@@ -43,8 +44,17 @@ verdict is never chosen by a model.
 The Phase 0 probe also calls `posts/top`, `quotes/historical` and
 `POST /v1/dex/holders/list` to learn what the current plan allows.
 
-Evidence of a real call will be added here from `fixtures/` once the probe has
-been run with a key. None is included yet because none has been made.
+Real calls so far (2026-11-26, key expired), from `fixtures/2026-11-26-expired-key/`:
+
+```json
+GET /v1/content/posts/latest?id=1  ->  HTTP 402
+{"status": {"error_code": 1004, "error_message": "Your API Key's subscription plan has expired.", "credit_count": 0}}
+```
+
+The recorder's live behaviour on that key: it stopped at the first refusal,
+logged the receipt, returned HTTP 503 "CoinMarketCap refused the API key", and
+`/judge` and `/api/v1/health` showed the cause. A successful request and response
+will replace this once the key works.
 
 ## Run it locally
 
@@ -105,8 +115,8 @@ fixtures/        Raw CoinMarketCap responses saved by the probe
 
 ## What is not done yet
 
-- **No live data.** The recorder has only run against a stubbed API in tests. The CoinMarketCap key and a deployment are needed first.
-- **Phase 0 probes not run.** Whether the posts API returns the Bullish/Bearish tag, a stable author id, or history beyond the latest page is unknown. The code handles either answer.
+- **No live data.** The CoinMarketCap key's plan has expired (HTTP 402, error 1004 on every data endpoint). The recorder ran live once and failed cleanly; it needs a working key and a deployment.
+- **Phase 0 probes ran, but only the key endpoint answered.** Whether the posts API returns the Bullish/Bearish tag, a stable author id, or history beyond the latest page is still unknown. The code handles either answer.
 - **Decisions API never called for real.** Request and response handling follow OpenAI's reference and are unit-tested against that shape only.
 - **Classifier thresholds are provisional** until `eval/labels.jsonl` is filled and `pnpm eval` is run.
 - **Extension:** selectors were verified against the live page on 2026-11-24 and the badge beside the Bullish/Bearish tag was checked visually there. The fallback position for posts without a tag is covered by tests on a copied fixture but was not seen on the live page. It has no icons yet, which the Chrome Web Store requires.
