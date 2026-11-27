@@ -64,10 +64,17 @@ async function defaultDataDir(): Promise<string> {
   return join(process.cwd(), ".pglite");
 }
 
-let cached: Promise<DbHandle> | null = null;
+/**
+ * Process-wide handle for the web app.
+ *
+ * Kept on globalThis, not in a module variable: Next.js bundles pages and each
+ * API route separately, so a module variable gives every bundle its own copy.
+ * With PGlite that meant several in-process databases on one folder, each blind
+ * to the others' writes (found by the end-to-end suite).
+ */
+const globalForDb = globalThis as typeof globalThis & { __trDb?: Promise<DbHandle> };
 
-/** Process-wide handle for the web app. */
 export function getDb(): Promise<DbHandle> {
-  cached ??= openDb();
-  return cached;
+  globalForDb.__trDb ??= openDb();
+  return globalForDb.__trDb;
 }

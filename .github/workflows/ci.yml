@@ -24,8 +24,8 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm typecheck
       - run: pnpm test
-      - run: pnpm --filter @tr/web build
-      - run: pnpm --filter @tr/extension build
+      - name: End-to-end (real app, stand-in CMC and OpenAI servers, extension in Chromium)
+        run: pnpm e2e
       - name: Scan history for secrets
         uses: gitleaks/gitleaks-action@v2
         env:

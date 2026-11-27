@@ -30,6 +30,8 @@ export class CmcError extends Error {
 
 export interface CmcClientOptions {
   apiKey: string;
+  /** Override the API host, e.g. a local stand-in server in end-to-end tests. */
+  baseUrl?: string;
   fetch?: typeof fetch;
   onReceipt?: (receipt: ApiReceipt) => void | Promise<void>;
   maxAttempts?: number;
@@ -60,7 +62,7 @@ export function createCmcClient(options: CmcClientOptions) {
   async function get<S extends z.ZodType>(endpoint: string, params: Record<string, string | number | undefined>, schema: S): Promise<{ data: z.infer<S>; receipt: ApiReceipt }> {
     const clean: Record<string, string> = {};
     for (const [k, v] of Object.entries(params)) if (v !== undefined) clean[k] = String(v);
-    const url = `${BASE_URL}${endpoint}?${new URLSearchParams(clean)}`;
+    const url = `${options.baseUrl ?? BASE_URL}${endpoint}?${new URLSearchParams(clean)}`;
 
     let lastError: CmcError | null = null;
     for (let attempt = 1; attempt <= maxAttempts; attempt++) {

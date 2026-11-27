@@ -61,3 +61,16 @@ export function rateLimited(request: Request, perMinute = 120): boolean {
   if (buckets.size > 5000) buckets.clear();
   return false;
 }
+
+/**
+ * End-to-end tests only: lets a cron call say what time it is, so the suite can
+ * record, wait an "hour" and grade in seconds. Off unless TR_ALLOW_CLOCK_OVERRIDE=1,
+ * and cron routes still require CRON_SECRET. Never set this in production.
+ */
+export function clockOverride(request: Request): Date | undefined {
+  if (process.env.TR_ALLOW_CLOCK_OVERRIDE !== "1") return undefined;
+  const raw = new URL(request.url).searchParams.get("now");
+  if (!raw) return undefined;
+  const d = new Date(raw);
+  return Number.isNaN(d.getTime()) ? undefined : d;
+}

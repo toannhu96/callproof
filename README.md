@@ -82,6 +82,15 @@ Checks:
 pnpm test
 ```
 
+End-to-end: builds the app and the extension, starts them against stand-in
+CoinMarketCap and OpenAI servers on a throwaway database, and drives the whole
+flow in a browser (record, classify, grade at 1h and 24h, every page, the public
+API, an expired key, and the extension's badges on a copy of the Community page):
+
+```bash
+pnpm e2e
+```
+
 ```bash
 pnpm typecheck
 ```
@@ -122,7 +131,8 @@ fixtures/        Raw CoinMarketCap responses saved by the probe
 - **Extension:** selectors were verified against the live page on 2026-11-24 and the badge beside the Bullish/Bearish tag was checked visually there. The fallback position for posts without a tag is covered by tests on a copied fixture but was not seen on the live page. It has no icons yet, which the Chrome Web Store requires.
 - **Post links** to `coinmarketcap.com/community/post/<id>/` are an assumed URL format, not yet confirmed.
 - **Rate limiting** on the public API is per server instance; the CDN cache is the main protection.
-- Not done from the plan: per-author share images, Playwright end-to-end tests in the repo, the KOL-wallet signal.
+- **The end-to-end suite uses stand-in APIs.** It follows the documented and saved live response shapes, but the Community post shape is still unconfirmed live. Rerun it against the real API once the key works.
+- Not done from the plan: per-author share images, the KOL-wallet signal.
 
 ## Notes
 

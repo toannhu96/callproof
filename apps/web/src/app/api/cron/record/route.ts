@@ -1,6 +1,6 @@
 import { classifyPost, CmcError, createCmcClient, isKeyUnusable, RECORDER } from "@tr/core";
 import { getCreditsUsedSince, recordOnce } from "@tr/db";
-import { db, isAuthorizedCron } from "@/lib/server";
+import { clockOverride, db, isAuthorizedCron } from "@/lib/server";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -25,8 +25,9 @@ export async function GET(request: Request) {
   const openaiKey = process.env.OPENAI_API_KEY;
   try {
     const stats = await recordOnce(d, {
-      cmc: (onReceipt) => createCmcClient({ apiKey: cmcKey, onReceipt }),
-      classify: openaiKey ? (post) => classifyPost(post, { apiKey: openaiKey }) : undefined,
+      cmc: (onReceipt) => createCmcClient({ apiKey: cmcKey, onReceipt, baseUrl: process.env.CMC_API_BASE || undefined }),
+      classify: openaiKey ? (post) => classifyPost(post, { apiKey: openaiKey, baseUrl: process.env.OPENAI_API_BASE || undefined }) : undefined,
+      now: clockOverride(request),
     });
     return Response.json({ ok: true, classifier: openaiKey ? "decisions-api" : "declared-tags-only", stats });
   } catch (e) {
