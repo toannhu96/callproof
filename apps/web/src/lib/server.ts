@@ -26,9 +26,13 @@ const ALLOWED_ORIGINS = new Set(["https://coinmarketcap.com", process.env.NEXT_P
 export function corsHeaders(request: Request): Record<string, string> {
   const origin = request.headers.get("origin") ?? "";
   const allowed = ALLOWED_ORIGINS.has(origin) || origin.startsWith("chrome-extension://") || origin.startsWith("moz-extension://");
+  // Chrome asks before a public page (coinmarketcap.com) may call a private address,
+  // e.g. this API on localhost during development. Answer only for allowed origins.
+  const privateNetwork = allowed && request.headers.get("access-control-request-private-network") === "true";
   return {
     ...(allowed ? { "Access-Control-Allow-Origin": origin } : {}),
-    "Access-Control-Allow-Methods": "GET, OPTIONS",
+    ...(privateNetwork ? { "Access-Control-Allow-Private-Network": "true" } : {}),
+    "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
     "Access-Control-Allow-Headers": "Content-Type",
     Vary: "Origin",
   };

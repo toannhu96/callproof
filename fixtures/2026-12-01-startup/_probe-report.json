@@ -1,0 +1,62 @@
+{
+  "ranAt": "2026-12-01T14:01:31.723Z",
+  "keyFingerprint": "623caf6e",
+  "results": [
+    {
+      "name": "key-info",
+      "question": "Which plan and credit limits does this key have?",
+      "answer": "daily limit n/a, monthly limit 450000",
+      "httpStatus": 200,
+      "errorCode": "0",
+      "credits": 0
+    },
+    {
+      "name": "posts-latest-btc",
+      "question": "Does posts/latest work on this plan?",
+      "answer": "NO: recorder cannot start on this plan (Your API Key subscription plan doesn't support this endpoint.)",
+      "httpStatus": 403,
+      "errorCode": "1006",
+      "credits": 0
+    },
+    {
+      "name": "posts-top-btc",
+      "question": "Does posts/top work on this plan?",
+      "answer": "no (Your API Key subscription plan doesn't support this endpoint.)",
+      "httpStatus": 403,
+      "errorCode": "1006",
+      "credits": 0
+    },
+    {
+      "name": "community-trending-token",
+      "question": "Does community trending tokens work, and what shape is it?",
+      "answer": "no",
+      "httpStatus": 403,
+      "errorCode": "1006",
+      "credits": 0
+    },
+    {
+      "name": "quotes-latest",
+      "question": "Does batched quotes/latest work?",
+      "answer": "yes",
+      "httpStatus": 200,
+      "errorCode": "0",
+      "credits": 1
+    },
+    {
+      "name": "quotes-historical",
+      "question": "Can we fetch historical quotes (needed to grade backfilled posts)?",
+      "answer": "yes: backfilled posts can be graded",
+      "httpStatus": 200,
+      "errorCode": "0",
+      "credits": 1
+    },
+    {
+      "name": "holders-kol-pepe",
+      "question": "Does the holders list return KOL-tagged wallets?",
+      "answer": "100 KOL-tagged holders for PEPE on Ethereum",
+      "httpStatus": 200,
+      "errorCode": "0",
+      "credits": 1
+    }
+  ]
+}

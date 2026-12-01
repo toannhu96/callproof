@@ -6,6 +6,8 @@ import {
   GRADING,
   gradeCall,
   HORIZONS,
+  horizonAllowed,
+  parseAge,
   parsePostTime,
   pctChange,
   PRIMARY_HORIZON,
@@ -17,6 +19,7 @@ import {
   type CmcClient,
   type CmcPost,
   type Direction,
+  type Observation,
   type PostForClassification,
 } from "@tr/core";
 import { and, eq, gte, inArray, isNull, lte, sql } from "drizzle-orm";
@@ -30,7 +33,7 @@ export type ClassifyFn = (post: PostForClassification) => Promise<Classification
 
 /* ------------------------------------------------------------------ helpers */
 
-export async function startRun(db: Db, kind: "record" | "grade" | "seed", at: Date = new Date()): Promise<number> {
+export async function startRun(db: Db, kind: "record" | "grade" | "seed" | "ingest", at: Date = new Date()): Promise<number> {
   const [row] = await db.insert(runs).values({ kind, startedAt: at }).returning({ id: runs.id });
   return row!.id;
 }
@@ -192,7 +195,17 @@ async function upsertPost(db: Db, post: CmcPost, runId: number, knownCoins: Set<
  * One recorder pass: refresh the tracked coin list, snapshot prices, pull new
  * Community posts, classify them and open calls.
  */
-export async function recordOnce(db: Db, deps: { cmc: (onReceipt: (r: ApiReceipt) => Promise<void>) => CmcClient; classify?: ClassifyFn; now?: Date; maxClassify?: number }): Promise<RecordStats> {
+export async function recordOnce(
+  db: Db,
+  deps: {
+    cmc: (onReceipt: (r: ApiReceipt) => Promise<void>) => CmcClient;
+    classify?: ClassifyFn;
+    now?: Date;
+    maxClassify?: number;
+    /** Poll the Community API for posts. Off for plans without it (Startup); the extension reports posts instead. */
+    fetchPosts?: boolean;
+  },
+): Promise<RecordStats> {
   const now = deps.now ?? new Date();
   const runId = await startRun(db, "record", now);
   const stats: RecordStats = { trackedCoins: 0, snapshots: 0, postsSeen: 0, postsNew: 0, classified: 0, callsCreated: 0, postsEndpointBlocked: false, coinErrors: 0, creditsUsed: 0 };
@@ -203,11 +216,11 @@ export async function recordOnce(db: Db, deps: { cmc: (onReceipt: (r: ApiReceipt
   });
 
   try {
-    // 1. Tracked coins: top N by market cap, plus whatever the Community is talking about.
+    // 1. Tracked coins: top N by market cap, plus what is trending on CMC.
     const listings = await cmc.listingsLatest(RECORDER.topCoins);
     const ids = new Set<number>([BTC_ID, ...listings.data.data.map((c) => c.id)]);
     try {
-      const trending = await cmc.trendingTokens(RECORDER.trendingTokens);
+      const trending = await cmc.trendingLatest(RECORDER.trendingTokens);
       extractCoinIds(trending.data.data).slice(0, RECORDER.trendingTokens).forEach((id) => ids.add(id));
     } catch (e) {
       if (!(e instanceof CmcError)) throw e; // trending is optional; the receipt already records the refusal
@@ -216,16 +229,13 @@ export async function recordOnce(db: Db, deps: { cmc: (onReceipt: (r: ApiReceipt
     // 2. One batched quote call: coin metadata and a price snapshot for every tracked coin.
     const quotes = await cmc.quotesLatest([...ids]);
     const snapshotAt = new Date(Math.floor(now.getTime() / 60_000) * 60_000);
-    const quoteRows = Object.values(quotes.data.data);
+    const quoteRows = quotes.data.prices;
     if (quoteRows.length > 0) {
       await db
         .insert(coins)
-        .values(quoteRows.map((q) => ({ id: q.id, symbol: q.symbol, name: q.name ?? null, slug: typeof q.slug === "string" ? q.slug : null })))
+        .values(quoteRows.map((q) => ({ id: q.id, symbol: q.symbol, name: q.name, slug: q.slug })))
         .onConflictDoUpdate({ target: coins.id, set: { symbol: sql`excluded.symbol`, name: sql`excluded.name`, tracked: true } });
-      const priced = quoteRows.flatMap((q) => {
-        const price = q.quote.USD?.price;
-        return typeof price === "number" && price > 0 ? [{ coinId: q.id, at: snapshotAt, priceUsd: price, runId }] : [];
-      });
+      const priced = quoteRows.flatMap((q) => (typeof q.priceUsd === "number" && q.priceUsd > 0 ? [{ coinId: q.id, at: snapshotAt, priceUsd: q.priceUsd, runId }] : []));
       if (priced.length > 0) {
         await db.insert(priceSnapshots).values(priced).onConflictDoNothing();
         stats.snapshots = priced.length;
@@ -236,7 +246,7 @@ export async function recordOnce(db: Db, deps: { cmc: (onReceipt: (r: ApiReceipt
 
     // 3. Latest posts per coin, a few coins at a time.
     const coinIds = [...knownCoins];
-    for (let i = 0; i < coinIds.length && !stats.postsEndpointBlocked; i += 5) {
+    for (let i = 0; deps.fetchPosts !== false && i < coinIds.length && !stats.postsEndpointBlocked; i += 5) {
       await Promise.all(
         coinIds.slice(i, i + 5).map(async (coinId) => {
           try {
@@ -268,8 +278,9 @@ export async function recordOnce(db: Db, deps: { cmc: (onReceipt: (r: ApiReceipt
 }
 
 /**
- * Classify pending posts, oldest first. Without a classifier, posts that carry
- * the author's own Bullish/Bearish tag still become calls; the rest stay pending.
+ * Turn pending posts into calls, oldest first. A post carrying the author's own
+ * Bullish/Bearish tag becomes a call directly. Untagged posts go to the
+ * classifier, or stay pending when none is configured.
  */
 export async function classifyPending(db: Db, opts: { classify?: ClassifyFn; limit: number }) {
   const pending = await db
@@ -288,8 +299,9 @@ export async function classifyPending(db: Db, opts: { classify?: ClassifyFn; lim
       continue;
     }
 
-    if (!opts.classify) {
-      if (!post.declaredTag) continue; // stays pending until a classifier is configured
+    // The author's own Bullish/Bearish tag is the call: no model is asked to second-guess it.
+    if (post.declaredTag || !opts.classify) {
+      if (!post.declaredTag) continue; // untagged: stays pending until a classifier is configured
       await db.update(posts).set({ classStatus: "classified" }).where(eq(posts.id, post.id));
       classified++;
       const id = await createCallForPost(db, { postId: post.id, authorId: post.authorId, postTime: post.postTime, direction: post.declaredTag, directionSource: "declared_tag", specificity: null });
@@ -324,25 +336,44 @@ export async function classifyPending(db: Db, opts: { classify?: ClassifyFn; lim
 export interface GradeStats {
   graded: number;
   missing: number;
+  skipped: number;
   authorsUpdated: number;
 }
 
 /** Grade every call whose horizon has closed and that has no outcome yet. */
-export async function gradeOnce(db: Db, opts: { now?: Date; recordRun?: boolean } = {}): Promise<GradeStats> {
+export async function gradeOnce(
+  db: Db,
+  opts: { now?: Date; recordRun?: boolean; /** When given, missing exit prices are fetched from CMC price history. */ cmc?: (onReceipt: (r: ApiReceipt) => Promise<void>) => CmcClient } = {},
+): Promise<GradeStats> {
   const now = opts.now ?? new Date();
   const runId = opts.recordRun === false ? null : await startRun(db, "grade", now);
-  const stats: GradeStats = { graded: 0, missing: 0, authorsUpdated: 0 };
+  const stats: GradeStats = { graded: 0, missing: 0, skipped: 0, authorsUpdated: 0 };
   const touchedAuthors = new Set<number>();
+  const cmc = opts.cmc && runId !== null ? opts.cmc(receiptWriter(db, runId)) : null;
 
   for (const horizon of HORIZONS) {
     const due = await db
-      .select({ id: calls.id, coinId: calls.coinId, authorId: calls.authorId, direction: calls.direction, postTime: calls.postTime, entryPrice: calls.entryPrice, btcEntryPrice: calls.btcEntryPrice })
+      .select({ id: calls.id, coinId: calls.coinId, authorId: calls.authorId, direction: calls.direction, postTime: calls.postTime, entryPrice: calls.entryPrice, btcEntryPrice: calls.btcEntryPrice, timeErrorMs: posts.timeErrorMs })
       .from(calls)
+      .innerJoin(posts, eq(posts.id, calls.postId))
       .leftJoin(outcomes, and(eq(outcomes.callId, calls.id), eq(outcomes.horizon, horizon.key)))
       .where(and(isNull(outcomes.callId), lte(calls.postTime, new Date(now.getTime() - horizon.ms))))
       .limit(500);
 
+    if (cmc) {
+      const wants = due.filter((c) => c.entryPrice !== null && horizonAllowed(horizon.ms, c.timeErrorMs)).flatMap((c) => {
+        const at = new Date(c.postTime.getTime() + horizon.ms);
+        return c.coinId === BTC_ID ? [{ coinId: c.coinId, at }] : [{ coinId: c.coinId, at }, { coinId: BTC_ID, at }];
+      });
+      await ensurePrices(db, cmc, wants, runId, now);
+    }
+
     for (const call of due) {
+      if (!horizonAllowed(horizon.ms, call.timeErrorMs)) {
+        await db.insert(outcomes).values({ callId: call.id, horizon: horizon.key, status: "skipped", gradedAt: now }).onConflictDoNothing();
+        stats.skipped++;
+        continue;
+      }
       const exitAt = new Date(call.postTime.getTime() + horizon.ms);
       const exit = call.entryPrice === null ? null : await nearestPrice(db, call.coinId, exitAt);
 
@@ -432,5 +463,182 @@ export async function recomputeStats(db: Db, authorIds: number[], now: Date = ne
       const { authorId: _a, horizon: _h, ...set } = values;
       await db.insert(authorStats).values(values).onConflictDoUpdate({ target: [authorStats.authorId, authorStats.horizon], set });
     }
+  }
+}
+
+/* --------------------------------------------------------- price history */
+
+const CLUSTER_SPAN_MS = 6 * HOUR;
+const PAD_MS = 10 * 60_000;
+
+/**
+ * Make sure a stored price exists near each requested (coin, time), fetching
+ * CMC 5-minute price history for whatever is missing. Requests are grouped into
+ * windows of at most six hours so one call covers many posts. Coins returned
+ * by CMC are added to `coins`, which also validates ids reported by the extension.
+ */
+export async function ensurePrices(
+  db: Db,
+  cmc: CmcClient,
+  wants: { coinId: number; at: Date }[],
+  runId: number | null,
+  /** The run's "now": the window never reaches past it. */
+  now: Date = new Date(),
+): Promise<{ calls: number; points: number }> {
+  const missing: { coinId: number; at: Date }[] = [];
+  const seen = new Set<string>();
+  for (const w of wants) {
+    const key = `${w.coinId}:${Math.floor(w.at.getTime() / 300_000)}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    if (!(await nearestPrice(db, w.coinId, w.at))) missing.push(w);
+  }
+  missing.sort((a, b) => a.at.getTime() - b.at.getTime());
+
+  let calls = 0;
+  let points = 0;
+  for (let i = 0; i < missing.length; ) {
+    const start = missing[i]!.at.getTime();
+    const group: typeof missing = [];
+    while (i < missing.length && missing[i]!.at.getTime() - start <= CLUSTER_SPAN_MS) group.push(missing[i++]!);
+    const ids = [...new Set(group.map((g) => g.coinId))];
+    const end = group.at(-1)!.at.getTime();
+    try {
+      const res = await cmc.quotesHistorical(ids, new Date(start - PAD_MS), new Date(Math.min(end + PAD_MS, now.getTime())));
+      calls++;
+      const rows = Object.values(res.data.data);
+      if (rows.length > 0) {
+        await db
+          .insert(coins)
+          .values(rows.map((r) => ({ id: r.id, symbol: r.symbol, name: typeof r.name === "string" ? r.name : null, slug: typeof r.slug === "string" ? r.slug : null })))
+          .onConflictDoNothing();
+      }
+      const snaps = rows.flatMap((r) =>
+        r.quotes.flatMap((q) => {
+          const price = q.quote.USD?.price;
+          const at = new Date(q.timestamp);
+          return typeof price === "number" && price > 0 && !Number.isNaN(at.getTime()) ? [{ coinId: r.id, at, priceUsd: price, runId }] : [];
+        }),
+      );
+      for (let j = 0; j < snaps.length; j += 500) await db.insert(priceSnapshots).values(snaps.slice(j, j + 500)).onConflictDoNothing();
+      points += snaps.length;
+    } catch (e) {
+      // The receipt records the refusal; those prices stay missing rather than guessed.
+      if (!(e instanceof CmcError)) throw e;
+    }
+  }
+  return { calls, points };
+}
+
+/* ------------------------------------------------------ extension reports */
+
+export interface IngestStats {
+  received: number;
+  accepted: number;
+  duplicates: number;
+  rejected: { postId: string; reason: "unreadable_age" | "unknown_coin" }[];
+  classified: number;
+  callsCreated: number;
+  creditsUsed: number;
+}
+
+/**
+ * Store posts the browser extension saw on the Community page.
+ *
+ * First report wins: a known post id is never overwritten, so a later report
+ * cannot change its author, tag or time. Post times come from the page's
+ * relative age measured against the server clock. Prices around each post
+ * come from CMC price history, so the verdict sees the same data it would
+ * have seen with a live recorder.
+ */
+export async function ingestObservations(
+  db: Db,
+  input: {
+    observations: (Observation & { influenceScore?: number | null })[];
+    cmc: (onReceipt: (r: ApiReceipt) => Promise<void>) => CmcClient;
+    classify?: ClassifyFn;
+    now?: Date;
+  },
+): Promise<IngestStats> {
+  const now = input.now ?? new Date();
+  const runId = await startRun(db, "ingest", now);
+  const stats: IngestStats = { received: input.observations.length, accepted: 0, duplicates: 0, rejected: [], classified: 0, callsCreated: 0, creditsUsed: 0 };
+  const writeReceipt = receiptWriter(db, runId);
+  const cmc = input.cmc(async (r) => {
+    stats.creditsUsed += r.creditCount ?? 0;
+    await writeReceipt(r);
+  });
+
+  try {
+    const unique = [...new Map(input.observations.map((o) => [o.postId, o])).values()];
+    const known = unique.length ? await db.select({ id: posts.id }).from(posts).where(inArray(posts.id, unique.map((o) => o.postId))) : [];
+    const knownIds = new Set(known.map((k) => k.id));
+    stats.duplicates = input.observations.length - unique.length + knownIds.size;
+
+    const fresh = unique.flatMap((o) => {
+      if (knownIds.has(o.postId)) return [];
+      const age = parseAge(o.ageText, now);
+      if (!age) {
+        stats.rejected.push({ postId: o.postId, reason: "unreadable_age" });
+        return [];
+      }
+      return [{ o, age }];
+    });
+
+    // Prices at the post and 1h / 24h before it (for the "late call" check), for the coin and for BTC.
+    const wants = fresh.flatMap(({ o, age }) =>
+      [0, HOUR, 24 * HOUR].flatMap((back) => {
+        const at = new Date(age.postTime.getTime() - back);
+        return [{ coinId: o.coinIds[0]!, at }, { coinId: BTC_ID, at }];
+      }),
+    );
+    await ensurePrices(db, cmc, wants, runId, now);
+
+    const allCoinIds = [...new Set(fresh.flatMap(({ o }) => o.coinIds))];
+    const knownCoins = new Set((allCoinIds.length ? await db.select({ id: coins.id }).from(coins).where(inArray(coins.id, allCoinIds)) : []).map((c) => c.id));
+
+    for (const { o, age } of fresh) {
+      if (!knownCoins.has(o.coinIds[0]!)) {
+        stats.rejected.push({ postId: o.postId, reason: "unknown_coin" });
+        continue;
+      }
+      const [author] = await db
+        .insert(authors)
+        .values({ nickname: o.handle, handle: o.handle, influenceScore: o.influenceScore ?? null })
+        .onConflictDoUpdate({ target: authors.nickname, set: { handle: o.handle, ...(o.influenceScore != null ? { influenceScore: o.influenceScore } : {}) } })
+        .returning({ id: authors.id });
+      const inserted = await db
+        .insert(posts)
+        .values({
+          id: o.postId,
+          authorId: author!.id,
+          text: o.excerpt,
+          postTime: age.postTime,
+          declaredTag: o.declaredTag ?? null,
+          source: "extension",
+          timeErrorMs: age.errorMs,
+          ageText: o.ageText,
+          firstSeenAt: now,
+          firstSeenRunId: runId,
+        })
+        .onConflictDoNothing()
+        .returning({ id: posts.id });
+      if (inserted.length === 0) {
+        stats.duplicates++;
+        continue;
+      }
+      const coinRows = o.coinIds.filter((id) => knownCoins.has(id)).map((coinId, position) => ({ postId: o.postId, coinId, position }));
+      await db.insert(postCoins).values(coinRows).onConflictDoNothing();
+      stats.accepted++;
+    }
+
+    const result = await classifyPending(db, { classify: input.classify, limit: Math.max(stats.accepted, 1) + 10 });
+    stats.classified = result.classified;
+    stats.callsCreated = result.callsCreated;
+    await finishRun(db, runId, stats as unknown as Record<string, unknown>, undefined, now);
+    return stats;
+  } catch (e) {
+    await finishRun(db, runId, stats as unknown as Record<string, unknown>, e instanceof Error ? e.message : String(e), now);
+    throw e;
   }
 }

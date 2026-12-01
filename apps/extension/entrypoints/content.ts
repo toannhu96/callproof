@@ -1,4 +1,4 @@
-import { defineContentScript } from "#imports";
+import { browser, defineContentScript } from "#imports";
 import { annotate } from "../lib/annotate";
 
 declare const __API_BASE__: string;
@@ -15,7 +15,9 @@ export default defineContentScript({
       if (running || !ctx.isValid) return;
       running = true;
       try {
-        await annotate(__API_BASE__);
+        // Sharing is on unless the viewer turned it off in the popup.
+        const stored = await browser.storage.local.get("share").catch(() => ({}) as Record<string, unknown>);
+        await annotate(__API_BASE__, document, fetch, { share: stored.share !== false });
       } finally {
         running = false;
       }

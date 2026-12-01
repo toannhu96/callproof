@@ -54,7 +54,13 @@ export function VerdictChip({ verdict }: { verdict: keyof typeof VERDICTS | null
   );
 }
 
-export function ResultChip({ status, result }: { status: "graded" | "missing" | null; result: "hit" | "miss" | "flat" | null }) {
+export function ResultChip({ status, result }: { status: "graded" | "missing" | "skipped" | null; result: "hit" | "miss" | "flat" | null }) {
+  if (status === "skipped")
+    return (
+      <span className={`${chip} bg-neutral-soft text-ink-3`} title="The post's time is only known roughly, too roughly for this horizon.">
+        <Icon name="minus" /> Not graded
+      </span>
+    );
   if (status === null)
     return (
       <span className={`${chip} bg-neutral-soft text-ink-3`}>
@@ -86,10 +92,16 @@ export function ResultChip({ status, result }: { status: "graded" | "missing" | 
   );
 }
 
-/** Relative time with the exact UTC timestamp on hover and for assistive tech. */
-export function Time({ date }: { date: Date }) {
+/**
+ * Relative time with the UTC timestamp on hover. When the time is only known
+ * within a window (posts reported by the extension), it says so with "~".
+ */
+export function Time({ date, errorMs = 0 }: { date: Date; errorMs?: number }) {
+  const approx = errorMs >= 60_000;
+  const window = approx ? ` (±${errorMs >= 3_600_000 ? `${Math.round(errorMs / 3_600_000)}h` : `${Math.round(errorMs / 60_000)}m`})` : "";
   return (
-    <time dateTime={date.toISOString()} title={utc(date)} className="text-ink-3">
+    <time dateTime={date.toISOString()} title={`${approx ? "About " : ""}${utc(date)}${window}`} className="text-ink-3">
+      {approx ? "~" : ""}
       {timeAgo(date)}
     </time>
   );

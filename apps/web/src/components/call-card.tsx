@@ -23,7 +23,7 @@ export function CallCard({ item, showAuthor = true }: { item: FeedItem; showAuth
               </span>
             ) : null}
             <span className="ml-auto text-sm">
-              <Time date={item.postTime} />
+              <Time date={item.postTime} errorMs={item.timeErrorMs} />
             </span>
           </div>
 

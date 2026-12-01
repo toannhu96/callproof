@@ -8,8 +8,13 @@ const API = "https://example.test";
 const badges = () => [...document.querySelectorAll(`[${BADGE_ATTR}="badge"]`)] as HTMLElement[];
 const textOf = (host: HTMLElement) => host.shadowRoot!.textContent!.replace(/\s+/g, " ");
 
-const respond = (body: unknown, calls: string[] = []) =>
-  (async (url: RequestInfo | URL) => {
+/** Stand-in API: GET /badges answers with `body`; POST /observations is recorded and acknowledged. */
+const respond = (body: unknown, calls: string[] = [], reports: unknown[] = []) =>
+  (async (url: RequestInfo | URL, init?: RequestInit) => {
+    if (String(url).includes("/api/v1/observations")) {
+      reports.push(JSON.parse(String(init?.body)));
+      return Response.json({ ok: true });
+    }
     calls.push(String(url));
     return Response.json(body);
   }) as typeof fetch;
@@ -61,10 +66,17 @@ describe("annotate", () => {
     posts: [{ postId: "371234567", callId: 11, label: "FOLLOW" }],
   };
 
-  it("makes one batched request and badges every post", async () => {
+  it("reports visible posts in one batch, then makes one badge request", async () => {
     const calls: string[] = [];
-    expect(await annotate(API, document, respond(body, calls))).toBe(3);
+    const reports: { observations: Record<string, unknown>[] }[] = [];
+    expect(await annotate(API, document, respond(body, calls, reports) as typeof fetch)).toBe(3);
     expect(calls).toHaveLength(1);
+    // The third card has no post id, so only two posts are reported.
+    expect(reports).toHaveLength(1);
+    expect(reports[0]!.observations).toEqual([
+      { postId: "371234567", handle: "CryptoFeedNews", displayName: "Crypto Feed News", coinIds: [1], declaredTag: "bearish", ageText: "Nov 17", excerpt: "BTC faced renewed selling pressure. A bearish week ahead?", influenceScore: 107.02 },
+      { postId: "371234999", handle: "0xZeno", displayName: "CryptoZeno", coinIds: [1], declaredTag: "bullish", ageText: "2h", excerpt: "I won't bet against the odds. Still bullish.", influenceScore: 125.34 },
+    ]);
     const url = new URL(calls[0]!);
     expect(url.pathname).toBe("/api/v1/badges");
     expect(url.searchParams.get("authors")!.split(",")).toEqual(expect.arrayContaining(["CryptoFeedNews", "Crypto Feed News", "0xZeno", "CryptoZeno"]));
@@ -85,6 +97,19 @@ describe("annotate", () => {
     // No tag row on this post: the badge takes its own line directly above the reactions.
     expect(third!.dataset.placement).toBe("block");
     expect((third!.nextElementSibling as HTMLElement).dataset.id).toContain("EmojiSelectContainer-");
+  });
+
+  it("sends nothing when the viewer turned sharing off", async () => {
+    const reports: unknown[] = [];
+    expect(await annotate(API, document, respond(body, [], reports) as typeof fetch, { share: false })).toBe(3);
+    expect(reports).toEqual([]);
+  });
+
+  it("still shows badges when reporting fails", async () => {
+    const flaky = (async (url: RequestInfo | URL) =>
+      String(url).includes("/observations") ? new Response("down", { status: 503 }) : Response.json(body)) as typeof fetch;
+    expect(await annotate(API, document, flaky)).toBe(3);
+    expect(badges()).toHaveLength(3);
   });
 
   it("does not badge the same post twice", async () => {

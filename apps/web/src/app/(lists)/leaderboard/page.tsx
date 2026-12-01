@@ -19,7 +19,7 @@ export default async function LeaderboardPage({ searchParams }: { searchParams: 
   return (
     <>
       <PageHeader
-        title="Most liked vs most right"
+        title="Most influential vs most right"
         lead={`Authors ranked by the lower bound of their hit rate, so a long, consistent record beats a short lucky one. An author needs ${LEADERBOARD.minGradedCalls} graded calls to be ranked.`}
       />
 
@@ -44,8 +44,11 @@ export default async function LeaderboardPage({ searchParams }: { searchParams: 
         <>
           <Card className="mb-8 p-4">
             <h2 className="mb-1 text-base font-semibold">Does popularity track accuracy?</h2>
-            <p className="mb-3 text-sm text-ink-2">Each dot is one author. If likes rewarded accuracy, dots would rise to the right.</p>
-            <PopularityScatter points={withRate.map((r) => ({ id: r.authorId, name: r.nickname, likes: r.totalLikes, hitRate: r.hitRate!, decided: r.hits + r.misses, ranked: r.ranked }))} />
+            <p className="mb-3 text-sm text-ink-2">Each dot is one author. If influence went with accuracy, dots would rise to the right.</p>
+            <PopularityScatter
+              measure={withRate.some((r) => r.influenceScore !== null) ? "Influence Score" : "Total likes on the author's calls"}
+              points={withRate.map((r) => ({ id: r.authorId, name: r.nickname, likes: r.influenceScore ?? r.totalLikes, hitRate: r.hitRate!, decided: r.hits + r.misses, ranked: r.ranked }))}
+            />
           </Card>
 
           <h2 id="leaderboard-table" className="mb-3 scroll-mt-4 text-lg font-semibold">
@@ -75,7 +78,7 @@ export default async function LeaderboardPage({ searchParams }: { searchParams: 
                     Avg vs BTC
                   </th>
                   <th scope="col" className="px-4 py-2 text-right font-medium">
-                    Likes
+                    Influence
                   </th>
                 </tr>
               </thead>
@@ -95,7 +98,7 @@ export default async function LeaderboardPage({ searchParams }: { searchParams: 
                       {r.hits}/{r.hits + r.misses}
                     </td>
                     <td className="px-4 py-2.5 text-right">{signedPct(r.meanAlphaPct)}</td>
-                    <td className="px-4 py-2.5 text-right">{compact(r.totalLikes)}</td>
+                    <td className="px-4 py-2.5 text-right">{r.influenceScore !== null ? r.influenceScore.toFixed(1) : compact(r.totalLikes)}</td>
                   </tr>
                 ))}
               </tbody>

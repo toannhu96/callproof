@@ -61,12 +61,39 @@ published reference and has not been confirmed against a live response.
     `limit=10` returned HTTP 400, "limit must be an integer between 1 and 5". The
     reference gives no range.
 
+14. **The Startup plan refuses every Community and Content endpoint, and the docs do not say so.** (live, 2026-12-01)
+    `/v1/content/posts/latest`, `/posts/top`, `/v1/content/latest`,
+    `/v1/community/trending/token` and `/trending/topic` all returned HTTP 403,
+    error 1006, "Your API Key subscription plan doesn't support this endpoint."
+    These are the endpoints that make CMC's Community data usable, and the
+    hackathon's own tier cannot reach them. We moved post collection into a
+    browser extension that reads the public page. The error names no plan that
+    would allow the call.
+
+15. **`/v5/cryptocurrency/ohlcv/historical` is refused on Startup while `/v2/` of the same endpoint works.** (live, 2026-12-01)
+    Error 1006 on v5, HTTP 200 on v2 with the same key. Plan coverage appears to
+    be per version, which the reference does not state.
+
+16. **`/v3/cryptocurrency/quotes/latest` returns arrays where v2 returns objects.** (live, 2026-12-01)
+    `data` is an array of coins, and each coin's `quote` is an array of
+    `{id: 2781, symbol: "USD", price, ...}`, where v2 keys both by id and by
+    currency symbol. Our client was written to the v2 shape and failed on the
+    first live call. We now accept both.
+
+17. **The Community page shows only a relative age.** (live, 2026-12-01)
+    Posts show "15 minutes", "2h" or "Nov 30", with no `<time>` element or
+    machine-readable timestamp. Anyone grading calls from the page must carry an
+    error of up to ±14 hours. An exact `post_time` on the page, or the posts
+    endpoints on the hackathon tier, would remove this.
+
 ## What worked well
+
+- **`quotes/historical` at 5-minute resolution, several coins per call, for 1 credit.** (live, 2026-12-01) It lets us price any post after the fact instead of depending on our own snapshots having run at that minute.
 
 - **`fundingSource` on holder rows.** (live) 85 of the top 100 PEPE holders carried one. It makes wallet clustering possible without an indexer.
 - **Index constituents with weights**, keyless, from `/v3/index/cmc20-latest`. (live)
 - **`credit_count` on every response**, which makes a per-request receipt and a credit budget straightforward. (docs)
-- **0-credit Community endpoints.** (docs) Polling them every five minutes costs nothing.
+- **0-credit Community endpoints.** (docs) Polling them would cost nothing, but see finding 14: Startup cannot call them.
 - **Stable `data-test` hooks on the Community page** (`post-item`, `post-handle`, `post-coin`). (live, 2026-11-24) They are what makes a small, robust extension possible.
 
 ## Phase 0 probe, 2026-11-26
@@ -85,3 +112,23 @@ No credits were charged. The findings marked **docs** above are still
 unconfirmed: they need a working key. To add once the key works: whether posts
 carry the Bullish/Bearish tag or a stable author id, how far `last_score` pages
 back, and which endpoints the hackathon Startup tier refuses.
+
+## Probe with the Startup key, 2026-12-01
+
+Raw responses: `fixtures/2026-12-01-startup/`.
+
+| Probe | Result |
+|---|---|
+| `/v1/key/info` | HTTP 200; monthly limit 450,000 |
+| `/v1/content/posts/latest`, `/posts/top`, `/v1/content/latest` | HTTP 403, error 1006 (finding 14) |
+| `/v1/community/trending/token`, `/trending/topic` | HTTP 403, error 1006 |
+| `/v3/cryptocurrency/quotes/latest` | HTTP 200, array shape (finding 16) |
+| `/v3/cryptocurrency/quotes/historical`, 5m, two ids | HTTP 200, 1 credit |
+| `/v2/cryptocurrency/ohlcv/historical` | HTTP 200 |
+| `/v5/cryptocurrency/ohlcv/historical` | HTTP 403, error 1006 (finding 15) |
+| `/v1/cryptocurrency/trending/latest`, `most-visited` | HTTP 200 |
+| `POST /v1/dex/holders/list`, `tag: kol` | HTTP 200, 100 KOL-tagged PEPE holders |
+
+The questions left open on 2026-11-26 (does the posts API carry the tag, a
+stable author id, how far `last_score` pages back) cannot be answered on this
+plan.

@@ -7,16 +7,21 @@ const at = (ms: number) => new Date(T0 + ms).toISOString();
 const MIN = 60_000;
 const HOUR = 60 * MIN;
 
-const post = (id: string, nickname: string, coinId: number, symbol: string, text: string, minutesBefore: number) => ({
-  post_id: id,
-  owner: { nickname, avatar_url: "" },
-  text_content: text,
-  like_count: "12",
-  comment_count: "3",
-  post_time: String(T0 - minutesBefore * MIN),
-  language_code: "en",
-  currencies: [{ id: coinId, symbol, slug: symbol.toLowerCase() }],
+/** A post as the extension reports it from the Community page. */
+const report = (postId: string, handle: string, coinIds: number[], declaredTag: "bullish" | "bearish" | null, ageText: string, excerpt: string) => ({
+  postId,
+  handle,
+  displayName: handle,
+  coinIds,
+  declaredTag,
+  ageText,
+  excerpt,
+  influenceScore: handle === "alice" ? 300 : 110,
 });
+
+async function observe(request: APIRequestContext, now: string, observations: ReturnType<typeof report>[]) {
+  return request.post(`/api/v1/observations?now=${encodeURIComponent(now)}`, { data: { observations }, headers: { Origin: "https://coinmarketcap.com" } });
+}
 
 async function control(request: APIRequestContext, patch: Record<string, unknown>) {
   const res = await request.post(`${FAKE}/__control`, { data: patch });
@@ -51,46 +56,49 @@ test("empty database: honest empty states, no demo banner", async ({ page }) => 
   expect(errors).toEqual([]);
 });
 
-test("first recorder pass: records posts, prices and receipts, classifies, opens calls", async ({ request }) => {
+test("recorder snapshots prices and leaves posts to the extension", async ({ request }) => {
+  // Same history the grader will read: ETH drifts down 0.2%/h, BTC up 0.2%/h, from T0.
   await control(request, {
     keyExpired: false,
     prices: { 1: 60000, 1027: 2000 },
-    posts: {
-      "1027": [
-        post("9001", "alice", 1027, "ETH", "[bull] ETH reclaims the range, targeting 2400 this week.", 2),
-        post("9002", "bob", 1027, "ETH", "[bear] ETH rejected at resistance again; expecting 1800.", 3),
-        post("9003", "carol", 1027, "ETH", "[news] Exchange X lists a new ETH product.", 4),
-      ],
-      "1": [post("9004", "dave", 1, "BTC", "[bull] BTC breakout incoming.", 1)],
-    },
+    history: { t0: T0, coins: { 1: { base: 60000, perHour: 0.002 }, 1027: { base: 2000, perHour: -0.002 } } },
   });
-
   const res = await cron(request, "record", at(0));
   expect(res.status()).toBe(200);
   const body = await res.json();
-  expect(body).toMatchObject({ ok: true, classifier: "decisions-api" });
-  // carol's news repost is classified but is not a call.
-  expect(body.stats).toMatchObject({ trackedCoins: 2, snapshots: 2, postsNew: 4, classified: 4, callsCreated: 3, postsEndpointBlocked: false });
+  expect(body).toMatchObject({ ok: true, classifier: "decisions-api", postsSource: "extension" });
+  expect(body.stats).toMatchObject({ trackedCoins: 2, snapshots: 2, postsSeen: 0, postsNew: 0 });
+});
+
+test("extension reports become calls priced from CMC history", async ({ request }) => {
+  const res = await observe(request, at(0), [
+    report("9001", "alice", [1027], "bullish", "2h", "ETH reclaims the range, targeting 2400."),
+    report("9002", "bob", [1027], "bearish", "2h", "ETH rejected at resistance; expecting 1800."),
+    report("9003", "carol", [1027], null, "3h", "[news] Exchange X lists a new ETH product."),
+    report("9004", "dave", [1], null, "1h", "[bull] BTC breakout incoming."),
+    report("9005", "eve", [1027], "bullish", "whenever", "unreadable age"),
+  ]);
+  expect(res.status()).toBe(200);
+  expect(res.headers()["access-control-allow-origin"]).toBe("https://coinmarketcap.com");
+  const body = await res.json();
+  // carol: classified as news, not a call. dave: no tag, the Decisions API reads "[bull]".
+  expect(body).toMatchObject({ ok: true, accepted: 4, callsCreated: 3, rejected: [{ postId: "9005", reason: "unreadable_age" }] });
 
   const health = await (await request.get("/api/v1/health")).json();
-  expect(health).toMatchObject({ ok: true, dataMode: "live", posts: 4, calls: 3 });
+  expect(health).toMatchObject({ dataMode: "live", posts: 4, calls: 3 });
 });
 
-test("second pass is idempotent and grades the 1h horizon against recorded prices", async ({ request }) => {
-  await control(request, { prices: { 1: 61200, 1027: 2100 } }); // BTC +2%, ETH +5%
-  const again = await (await cron(request, "record", at(HOUR))).json();
-  expect(again.stats).toMatchObject({ postsSeen: 4, postsNew: 0, callsCreated: 0 });
-
-  const graded = await (await cron(request, "grade", at(HOUR + MIN))).json();
-  expect(graded.stats).toMatchObject({ graded: 3, missing: 0 });
+test("reports are validated and the first report of a post wins", async ({ request }) => {
+  expect((await request.post("/api/v1/observations", { data: { observations: [{ postId: "x" }] } })).status()).toBe(400);
+  expect((await request.post("/api/v1/observations", { data: "not json", headers: { "Content-Type": "text/plain" } })).status()).toBe(400);
+  const again = await (await observe(request, at(HOUR), [report("9002", "mallory", [1027], "bullish", "5m", "changed")])).json();
+  expect(again).toMatchObject({ accepted: 0, duplicates: 1, callsCreated: 0 });
 });
 
-test("24h pass grades every call and builds author records", async ({ request }) => {
-  await control(request, { prices: { 1: 57000, 1027: 1900 }, posts: {} }); // BTC -5%, ETH -5%
-  await cron(request, "record", at(24 * HOUR));
-  const graded = await (await cron(request, "grade", at(24 * HOUR + MIN))).json();
-  expect(graded.stats).toMatchObject({ graded: 3, missing: 0, authorsUpdated: 3 });
-
+test("grading reads CMC history and skips the 1h horizon for approximate times", async ({ request }) => {
+  const graded = await (await cron(request, "grade", at(30 * HOUR))).json();
+  // Three calls: 24h graded for each; 1h skipped for each ("2h"/"1h" ages are only known to ±30 min).
+  expect(graded.stats).toMatchObject({ graded: 3, skipped: 3, missing: 0, authorsUpdated: 3 });
   const health = await (await request.get("/api/v1/health")).json();
   expect(health.graded24h).toBe(3);
 });
@@ -105,7 +113,7 @@ test("pages show the graded results", async ({ page }) => {
   const feed = page.getByRole("region", { name: "Latest calls" });
   const bob = feed.getByRole("listitem").filter({ hasText: "bob" });
   await expect(bob.getByText("Hit", { exact: true })).toBeVisible();
-  await expect(bob.getByText("+5.0% in 24h")).toBeVisible();
+  await expect(bob.getByText("+4.7% in 24h")).toBeVisible(); // ETH fell 4.7% over the 24h after bob's bearish call
   const alice = feed.getByRole("listitem").filter({ hasText: "alice" });
   await expect(alice.getByText("Miss", { exact: true })).toBeVisible();
   await expect(feed.getByText("carol")).toHaveCount(0);
@@ -114,12 +122,12 @@ test("pages show the graded results", async ({ page }) => {
   await bob.getByRole("link", { name: "See the evidence" }).click();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("bob's bearish call on ETH");
   const outcomes = page.getByRole("table").filter({ hasText: "vs BTC" });
-  await expect(outcomes.getByRole("row", { name: /^1h/ })).toContainText("−5.0%");
-  await expect(outcomes.getByRole("row", { name: /^24h/ })).toContainText("+5.0%");
-  await expect(outcomes.getByRole("row", { name: /^24h/ })).toContainText("0.0%"); // BTC fell 5% too: no alpha
+  await expect(outcomes.getByRole("row", { name: /^1h/ })).toContainText("Not graded");
+  await expect(outcomes.getByRole("row", { name: /^24h/ })).toContainText("+4.7%");
+  await expect(outcomes.getByRole("row", { name: /^24h/ })).toContainText("+9.6%"); // BTC rose 4.9%, so the bearish call beat it by 9.6 points
+  await expect(page.getByText(/Reported by the Track Record extension/)).toBeVisible();
   const receipts = page.getByRole("region", { name: "Receipts" });
-  await expect(receipts.getByText("/v1/content/posts/latest", { exact: true })).toBeVisible();
-  await expect(receipts.getByText("/v3/cryptocurrency/quotes/latest", { exact: true }).first()).toBeVisible();
+  await expect(receipts.getByText("/v3/cryptocurrency/quotes/historical", { exact: true }).first()).toBeVisible();
   await expect(receipts.getByText(/sha256 [0-9a-f]{64}/).first()).toBeVisible();
 
   // Author page and leaderboard: thin records are shown but not ranked.
@@ -129,6 +137,7 @@ test("pages show the graded results", async ({ page }) => {
 
   await page.goto("/leaderboard");
   await expect(page.getByRole("heading", { name: /0 ranked authors, 3 not yet ranked/ })).toBeVisible();
+  await expect(page.getByRole("columnheader", { name: "Influence" })).toBeVisible();
 
   await page.goto("/judge");
   await expect(page.getByText(/Last recorder pass started/)).toBeVisible();
@@ -148,7 +157,7 @@ test("public badge API answers the extension's query", async ({ request }) => {
 
 test("an expired key stops the recorder with a clear 503", async ({ request, page }) => {
   await control(request, { keyExpired: true });
-  const res = await cron(request, "record", at(25 * HOUR));
+  const res = await cron(request, "record", at(31 * HOUR));
   expect(res.status()).toBe(503);
   expect(await res.json()).toMatchObject({ ok: false, error: "CoinMarketCap refused the API key", errorCode: "1004", httpStatus: 402 });
 

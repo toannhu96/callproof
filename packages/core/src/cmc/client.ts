@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import type { z } from "zod";
-import { keyInfoSchema, listingsLatestSchema, postsResponseSchema, quotesLatestSchema, trendingTokensSchema } from "./schemas";
+import { keyInfoSchema, listingsLatestSchema, postsResponseSchema, quotesHistoricalSchema, quotesLatestSchema, trendingTokensSchema } from "./schemas";
 
 const BASE_URL = "https://pro-api.coinmarketcap.com";
 
@@ -129,7 +129,13 @@ export function createCmcClient(options: CmcClientOptions) {
     /** Latest Community posts for one coin. 0 credits. */
     postsLatest: (coinId: number, lastScore?: string) => get("/v1/content/posts/latest", { id: coinId, last_score: lastScore }, postsResponseSchema),
     postsTop: (coinId: number, lastScore?: string) => get("/v1/content/posts/top", { id: coinId, last_score: lastScore }, postsResponseSchema),
+    /** Community trending tokens. Not in the Startup plan (error 1006). */
     trendingTokens: (limit: number) => get("/v1/community/trending/token", { limit }, trendingTokensSchema),
+    /** Coins trending on CMC overall. In the Startup plan. */
+    trendingLatest: (limit: number) => get("/v1/cryptocurrency/trending/latest", { limit }, trendingTokensSchema),
+    /** Price history for several coins in one call (1 credit per 100 points). */
+    quotesHistorical: (coinIds: number[], start: Date, end: Date, interval = "5m") =>
+      get("/v3/cryptocurrency/quotes/historical", { id: coinIds.join(","), time_start: start.toISOString(), time_end: end.toISOString(), interval, convert: "USD" }, quotesHistoricalSchema),
     listingsLatest: (limit: number) => get("/v3/cryptocurrency/listings/latest", { limit, sort: "market_cap" }, listingsLatestSchema),
     /** One batched call for every tracked coin. */
     quotesLatest: (coinIds: number[]) => get("/v3/cryptocurrency/quotes/latest", { id: coinIds.join(","), convert: "USD" }, quotesLatestSchema),

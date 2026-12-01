@@ -27,16 +27,16 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
     <>
       <PageHeader
         title="Who on CMC Community is actually right?"
-        lead="Every Bullish or Bearish call posted on CoinMarketCap Community is recorded, then graded against CoinMarketCap prices 24 hours later. Likes measure popularity. This measures accuracy."
+        lead="Bullish and Bearish calls from CoinMarketCap Community, graded against CoinMarketCap price history 24 hours later. The Influence Score measures reach. This measures accuracy."
       />
 
       <section aria-label="Headline finding" className="mb-6">
         <Card className="p-5">
           {headline && headline.topByLikes.hitRate !== null && headline.everyoneElse.hitRate !== null ? (
             <>
-              <p className="text-sm font-medium tracking-wide text-ink-3 uppercase">Most liked vs most right</p>
+              <p className="text-sm font-medium tracking-wide text-ink-3 uppercase">Most influential vs most right</p>
               <p className="mt-2 text-lg sm:text-xl">
-                The most-liked fifth of authors were right <strong className="num">{pct(headline.topByLikes.hitRate)}</strong> of the time. Everyone else: <strong className="num">{pct(headline.everyoneElse.hitRate)}</strong>.
+                The {headline.measure === "influence" ? "highest Influence Score" : "most-liked"} fifth of authors were right <strong className="num">{pct(headline.topByLikes.hitRate)}</strong> of the time. Everyone else: <strong className="num">{pct(headline.everyoneElse.hitRate)}</strong>.
               </p>
               <p className="num mt-2 text-sm text-ink-3">
                 {headline.topByLikes.decided.toLocaleString("en-US")} graded calls from {headline.topByLikes.authors} authors, against {headline.everyoneElse.decided.toLocaleString("en-US")} from {headline.everyoneElse.authors}. {PRIMARY_HORIZON} horizon.{" "}
@@ -45,7 +45,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
             </>
           ) : (
             <>
-              <p className="text-sm font-medium tracking-wide text-ink-3 uppercase">Most liked vs most right</p>
+              <p className="text-sm font-medium tracking-wide text-ink-3 uppercase">Most influential vs most right</p>
               <p className="mt-2 text-lg">Not enough graded calls yet to compare popular authors with everyone else.</p>
               <p className="num mt-2 text-sm text-ink-3">
                 {overview.calls.toLocaleString("en-US")} calls recorded, {overview.graded.toLocaleString("en-US")} graded. A call is graded 24 hours after it is posted, and the comparison needs at least 10 authors with graded calls.

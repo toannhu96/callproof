@@ -7,8 +7,8 @@ export default defineConfig({
   manifest: {
     name: "Track Record for CMC Community",
     description: "Shows each CoinMarketCap Community author's graded hit rate next to their posts.",
-    // Least privilege: no tabs, no storage, no host permissions beyond the content script match.
-    permissions: [],
+    // Least privilege: storage holds only the sharing on/off choice; no tabs, no host permissions beyond the content script match.
+    permissions: ["storage"],
     homepage_url: apiBase,
   },
   vite: () => ({ define: { __API_BASE__: JSON.stringify(apiBase) } }),

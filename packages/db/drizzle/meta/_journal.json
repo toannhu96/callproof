@@ -8,6 +8,13 @@
       "when": 1795540818815,
       "tag": "0000_chubby_stepford_cuckoos",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1796134804975,
+      "tag": "0001_wooden_proemial_gods",
+      "breakpoints": true
     }
   ]
 }

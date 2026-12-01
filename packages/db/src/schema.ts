@@ -4,8 +4,12 @@ const ts = (name: string) => timestamp(name, { withTimezone: true, mode: "date" 
 
 export const authors = pgTable("authors", {
   id: serial("id").primaryKey(),
-  /** The only author identifier the documented API returns. */
+  /** Display name. Unique because the documented API returns nothing else. */
   nickname: text("nickname").notNull().unique(),
+  /** Stable handle from /community/profile/<handle>/, reported by the extension. */
+  handle: text("handle").unique(),
+  /** CMC's Influence Score as last shown on the Community page (not in the API). */
+  influenceScore: doublePrecision("influence_score"),
   avatarUrl: text("avatar_url"),
   firstSeenAt: ts("first_seen_at").notNull().defaultNow(),
 });
@@ -30,6 +34,12 @@ export const posts = pgTable(
     commentCount: integer("comment_count").notNull().default(0),
     language: text("language"),
     declaredTag: text("declared_tag").$type<"bullish" | "bearish">(),
+    /** api = CMC Community API; extension = reported by the browser extension from the public page. */
+    source: text("source").$type<"api" | "extension">().notNull().default("api"),
+    /** Half-width of the window the true post time lies in; 0 when the API gave an exact time. */
+    timeErrorMs: integer("time_error_ms").notNull().default(0),
+    /** The age text the page showed, kept as evidence for the derived post time. */
+    ageText: text("age_text"),
     firstSeenAt: ts("first_seen_at").notNull().defaultNow(),
     /** Recorder run that first saw this post; links the post to its API receipt. */
     firstSeenRunId: integer("first_seen_run_id"),
@@ -81,8 +91,11 @@ export const outcomes = pgTable(
   {
     callId: integer("call_id").notNull().references(() => calls.id, { onDelete: "cascade" }),
     horizon: text("horizon").$type<"1h" | "24h" | "7d">().notNull(),
-    /** missing = the window closed but no price was close enough; never treated as zero. */
-    status: text("status").$type<"graded" | "missing">().notNull(),
+    /**
+     * missing = the window closed but no price was close enough; never treated as zero.
+     * skipped = the post time is too uncertain for this horizon (see horizonAllowed).
+     */
+    status: text("status").$type<"graded" | "missing" | "skipped">().notNull(),
     exitPrice: doublePrecision("exit_price"),
     exitPriceAt: ts("exit_price_at"),
     rawReturnPct: doublePrecision("raw_return_pct"),
@@ -137,7 +150,7 @@ export const verdicts = pgTable("verdicts", {
 
 export const runs = pgTable("runs", {
   id: serial("id").primaryKey(),
-  kind: text("kind").$type<"record" | "grade" | "seed">().notNull(),
+  kind: text("kind").$type<"record" | "grade" | "seed" | "ingest">().notNull(),
   startedAt: ts("started_at").notNull().defaultNow(),
   finishedAt: ts("finished_at"),
   stats: jsonb("stats").$type<Record<string, unknown>>(),

@@ -9,19 +9,23 @@ and keeps a public record per author.
 
 Entry for *Build with CMC: API Hackathon, Round 2*.
 
-> **Status: built and tested locally on synthetic demo data.** A first live run
-> on 2026-11-26 found the team's CoinMarketCap key expired (HTTP 402, error 1004),
-> so no live data has been recorded yet and this README makes no claim about real
-> authors. See [What is not done yet](#what-is-not-done-yet).
+> **Status: running live on a Startup key since 2026-12-01.** CoinMarketCap's
+> Startup plan refuses every Community endpoint (HTTP 403, error 1006), so posts
+> come from the browser extension and prices come from the API. A live pass
+> recorded 34 coins, took 6 real posts from the Community page, created 3 calls
+> from authors' own tags with entry prices from CoinMarketCap price history, and
+> spent 10 credits. No call has reached a horizon yet, so no live hit rate exists.
+> See [What is not done yet](#what-is-not-done-yet).
 
 ## What it does
 
-1. **Records** the latest Community posts for the top coins and trending tokens, and a price for each coin, every five minutes.
-2. **Reads** each post with OpenAI's Decisions API to decide whether it is a price call, and in which direction.
-3. **Grades** each call 1 hour, 24 hours and 7 days later: the coin's move in the call's direction, and that move minus Bitcoin's.
-4. **Ranks** authors by the lower bound of their hit rate, so a long record beats a lucky short one.
-5. **Issues a verdict** on each new call (Follow, Skip, Fade) from fixed rules over the author's record, and publishes how those verdicts turned out.
-6. **Shows its work**: every number links to the CoinMarketCap request behind it, with a `curl` line and a response hash.
+1. **Collects posts** through the extension: when someone views `coinmarketcap.com/community`, it reports what the page already shows (post id, handle, tagged coins, Bullish/Bearish tag, age, text). Sharing can be turned off in the extension popup.
+2. **Prices** every post from CoinMarketCap: the entry price, and the prices an hour and a day before, from 5-minute price history. A recorder also stores a price for the top and trending coins every five minutes.
+3. **Reads** untagged posts with OpenAI's Decisions API to decide whether they are price calls, and in which direction. Posts the author tagged Bullish or Bearish skip the model.
+4. **Grades** each call 1 hour, 24 hours and 7 days later: the coin's move in the call's direction, and that move minus Bitcoin's. A horizon is graded only if the post time is known well enough for it (see below).
+5. **Ranks** authors by the lower bound of their hit rate, so a long record beats a lucky short one.
+6. **Issues a verdict** on each new call (Follow, Skip, Fade) from fixed rules over the author's record, and publishes how those verdicts turned out.
+7. **Shows its work**: every number links to the CoinMarketCap request behind it, with a `curl` line and a response hash.
 
 Two surfaces share one backend:
 
@@ -35,26 +39,34 @@ verdict is never chosen by a model.
 
 | Endpoint | Used for |
 |---|---|
-| `GET /v1/content/posts/latest` | New Community posts per coin (0 credits) |
-| `GET /v1/community/trending/token` | Which extra coins the Community is discussing (0 credits) |
+| `GET /v3/cryptocurrency/quotes/historical` | Entry, exit and "before the post" prices at 5-minute resolution, several coins per call (1 credit) |
+| `GET /v3/cryptocurrency/quotes/latest` | One batched price snapshot per recorder pass |
 | `GET /v3/cryptocurrency/listings/latest` | Top coins by market cap to track |
-| `GET /v3/cryptocurrency/quotes/latest` | One batched price snapshot per pass; the source of every grade |
-| `GET /v1/key/info` | Plan and credit limits (probe and CI) |
+| `GET /v1/cryptocurrency/trending/latest` | Trending coins to track |
+| `GET /v1/key/info` | Plan and credit limits (probe and health) |
 
-The Phase 0 probe also calls `posts/top`, `quotes/historical` and
-`POST /v1/dex/holders/list` to learn what the current plan allows.
+Refused on Startup (probed live 2026-12-01, raw responses in `fixtures/2026-12-01-startup/`):
+`/v1/content/posts/latest`, `/v1/content/posts/top`, `/v1/content/latest`,
+`/v1/community/trending/token`, `/v1/community/trending/topic`, `/v5/cryptocurrency/ohlcv/historical`.
+The code to read posts from the API is kept: set `POSTS_SOURCE=api` on a plan that allows it.
 
-Real calls so far (2026-11-26, key expired), from `fixtures/2026-11-26-expired-key/`:
+Real response, `quotes/historical` for BTC and ETH at 5 minutes, 2026-12-01 (trimmed):
 
 ```json
-GET /v1/content/posts/latest?id=1  ->  HTTP 402
-{"status": {"error_code": 1004, "error_message": "Your API Key's subscription plan has expired.", "credit_count": 0}}
+{"data": {"1": {"id": 1, "symbol": "BTC", "quotes": [
+  {"timestamp": "2026-12-01T11:20:00.000Z", "quote": {"USD": {"price": 61265.09448276962, ...}}}, ...]},
+  "1027": {...}},
+ "status": {"error_code": 0, "credit_count": 1, "elapsed": 10}}
 ```
 
-The recorder's live behaviour on that key: it stopped at the first refusal,
-logged the receipt, returned HTTP 503 "CoinMarketCap refused the API key", and
-`/judge` and `/api/v1/health` showed the cause. A successful request and response
-will replace this once the key works.
+### How a post gets its time
+
+The Community page shows an age ("15 minutes", "2h", "Nov 30"), not a time. The
+server takes its own clock when the report arrives, subtracts the age, and keeps
+the error: ±30 s for minutes, ±30 min for hours, ±12 h for days, ±14 h for a
+date. A horizon is graded only when the error is at most a quarter of it, so an
+hour-old post is graded at 24h and 7d, and a date-only post at 7d. The rest are
+shown as "Not graded". The client's clock is never used.
 
 ## Run it locally
 
@@ -84,8 +96,9 @@ pnpm test
 
 End-to-end: builds the app and the extension, starts them against stand-in
 CoinMarketCap and OpenAI servers on a throwaway database, and drives the whole
-flow in a browser (record, classify, grade at 1h and 24h, every page, the public
-API, an expired key, and the extension's badges on a copy of the Community page):
+flow in a browser (extension reports posts, prices from history, classify, grade
+at 1h and 24h, every page, the public API, a refused key, and the extension's
+badges and reports on a copy of the Community page):
 
 ```bash
 pnpm e2e
@@ -104,12 +117,16 @@ pnpm typecheck
    ```
 3. Create a Neon Postgres database, set `DATABASE_URL`, and run `pnpm --filter @tr/db migrate`.
 4. Deploy `apps/web` to Vercel with `CMC_PRO_API_KEY`, `OPENAI_API_KEY`, `DATABASE_URL`, `CRON_SECRET` and `NEXT_PUBLIC_SITE_URL`.
+   Leave `POSTS_SOURCE` empty: posts come from the extension.
 5. `apps/web/vercel.json` schedules the recorder every 5 minutes and the grader hourly. If the Vercel plan does not allow 5-minute crons, call the same routes from any scheduler with `Authorization: Bearer $CRON_SECRET`.
 6. Build the extension against the deployed site:
    ```bash
    WXT_API_BASE=https://your-site.example pnpm --filter @tr/extension build
    ```
    Load `apps/extension/.output/chrome-mv3` via `chrome://extensions` → Developer mode → Load unpacked.
+   Against a local server (`http://localhost:3000`), Chrome blocks a public page
+   from calling `localhost` unless the extension is allowed local network access;
+   a deployed HTTPS site has no such problem.
 
 ## Layout
 
@@ -124,14 +141,15 @@ fixtures/        Raw CoinMarketCap responses saved by the probe
 
 ## What is not done yet
 
-- **No live data.** The CoinMarketCap key's plan has expired (HTTP 402, error 1004 on every data endpoint). The recorder ran live once and failed cleanly; it needs a working key and a deployment.
-- **Phase 0 probes ran, but only the key endpoint answered.** Whether the posts API returns the Bullish/Bearish tag, a stable author id, or history beyond the latest page is still unknown. The code handles either answer.
-- **Decisions API never called for real.** Request and response handling follow OpenAI's reference and are unit-tested against that shape only.
+- **No graded live calls yet.** The first live posts were taken on 2026-12-01; their 24h and 7d horizons fall due after that. Hit rates need days of extension use before 9 Dec.
+- **Coverage depends on extension users.** Only posts someone viewed with the extension are recorded, so a record is a sample of an author's calls.
+- **Reports are not verified.** Anyone can post an observation to the API. Mitigations: per-IP rate limit (20 requests a minute, 50 posts each), first report wins, only coins CoinMarketCap knows, and every call links to the original post. This is not a proof.
+- **Post times are approximate** (see above). The 1h horizon is graded only for posts reported within minutes of being made.
+- **Ask CoinMarketCap** whether reading the public Community page this way is acceptable for the hackathon. No server-side scraping is done.
+- **Decisions API never called for real.** Tagged posts skip it; untagged posts wait as "pending" until `OPENAI_API_KEY` is set. Request and response handling are unit-tested against OpenAI's reference shape only.
 - **Classifier thresholds are provisional** until `eval/labels.jsonl` is filled and `pnpm eval` is run.
-- **Extension:** selectors were verified against the live page on 2026-11-24 and the badge beside the Bullish/Bearish tag was checked visually there. The fallback position for posts without a tag is covered by tests on a copied fixture but was not seen on the live page. It has no icons yet, which the Chrome Web Store requires.
-- **Post links** to `coinmarketcap.com/community/post/<id>/` are an assumed URL format, not yet confirmed.
-- **Rate limiting** on the public API is per server instance; the CDN cache is the main protection.
-- **The end-to-end suite uses stand-in APIs.** It follows the documented and saved live response shapes, but the Community post shape is still unconfirmed live. Rerun it against the real API once the key works.
+- **Extension:** selectors were verified against the live page on 2026-11-24 and 2026-12-01. It has no icons yet, which the Chrome Web Store requires.
+- **Rate limiting** on the public API is per server instance; the CDN cache is the main protection for reads.
 - Not done from the plan: per-author share images, the KOL-wallet signal.
 
 ## Notes

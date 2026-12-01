@@ -36,6 +36,10 @@ export interface PostCard {
   influenceScore: number | null;
   /** CoinMarketCap ids of the coins tagged in the post. */
   coinIds: number[];
+  /** The relative age the card shows, without the "·", e.g. "2h" or "Nov 17". */
+  ageText: string | null;
+  /** Visible post text, trimmed, for classifying posts that carry no tag. */
+  excerpt: string;
 }
 
 const PROFILE_RE = /\/community\/profile\/([^/?#]+)/;
@@ -89,6 +93,23 @@ function findInfluence(card: HTMLElement): { el: HTMLElement; score: number } | 
   return null;
 }
 
+/** The header shows the age as its own element, "· 2h" or "· Nov 17". */
+function readAge(card: HTMLElement): string | null {
+  for (const el of card.querySelectorAll<HTMLElement>("span")) {
+    const m = /^·\s*(.{1,20})$/.exec(ownText(el));
+    if (m) return m[1]!.trim();
+  }
+  return null;
+}
+
+function readExcerpt(card: HTMLElement): string {
+  const body = card.querySelector<HTMLElement>('[dir="ltr"]');
+  const text = (body ?? card).querySelectorAll("p").length
+    ? [...(body ?? card).querySelectorAll("p")].map((p) => p.textContent ?? "").join(" ")
+    : (body?.textContent ?? "");
+  return text.replace(/\s+/g, " ").trim().slice(0, 600);
+}
+
 function readCoinIds(card: HTMLElement): number[] {
   const ids: number[] = [];
   for (const el of card.querySelectorAll<HTMLElement>('[data-test="post-coin"][data-coin-id]')) {
@@ -121,6 +142,8 @@ function build(card: HTMLElement, handle: string, postId: string | null): PostCa
     declaredTag: tag?.tag ?? null,
     influenceScore: influence?.score ?? null,
     coinIds: readCoinIds(card),
+    ageText: readAge(card),
+    excerpt: readExcerpt(card),
   };
 }
 

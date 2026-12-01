@@ -36,5 +36,16 @@ export const MIGRATIONS: { name: string; statements: string[] }[] = [
       "CREATE INDEX \"posts_author_idx\" ON \"posts\" USING btree (\"author_id\");",
       "CREATE INDEX \"posts_class_status_idx\" ON \"posts\" USING btree (\"class_status\");"
     ]
+  },
+  {
+    "name": "0001_wooden_proemial_gods",
+    "statements": [
+      "ALTER TABLE \"authors\" ADD COLUMN \"handle\" text;",
+      "ALTER TABLE \"authors\" ADD COLUMN \"influence_score\" double precision;",
+      "ALTER TABLE \"posts\" ADD COLUMN \"source\" text DEFAULT 'api' NOT NULL;",
+      "ALTER TABLE \"posts\" ADD COLUMN \"time_error_ms\" integer DEFAULT 0 NOT NULL;",
+      "ALTER TABLE \"posts\" ADD COLUMN \"age_text\" text;",
+      "ALTER TABLE \"authors\" ADD CONSTRAINT \"authors_handle_unique\" UNIQUE(\"handle\");"
+    ]
   }
 ];

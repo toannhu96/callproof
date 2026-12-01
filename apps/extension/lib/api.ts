@@ -39,3 +39,30 @@ export async function fetchBadges(apiBase: string, names: string[], postIds: str
   if (!res.ok) throw new Error(`badges request failed: ${res.status}`);
   return parseBadgeResponse(await res.json());
 }
+
+export interface ObservationPayload {
+  postId: string;
+  handle: string;
+  displayName: string | null;
+  coinIds: number[];
+  declaredTag: "bullish" | "bearish" | null;
+  ageText: string;
+  excerpt: string;
+  influenceScore: number | null;
+}
+
+/**
+ * Report posts visible on the public Community page. Only what CMC already
+ * shows publicly is sent: post id, author handle, tagged coins, tag, age and text.
+ */
+export async function sendObservations(apiBase: string, observations: ObservationPayload[], fetchImpl: typeof fetch = fetch): Promise<void> {
+  if (observations.length === 0) return;
+  const res = await fetchImpl(`${apiBase}/api/v1/observations`, {
+    method: "POST",
+    credentials: "omit",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ observations: observations.slice(0, 50) }),
+    signal: AbortSignal.timeout(20000),
+  });
+  if (!res.ok) throw new Error(`observations request failed: ${res.status}`);
+}

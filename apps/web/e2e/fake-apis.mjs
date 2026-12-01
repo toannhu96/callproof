@@ -11,7 +11,21 @@ import { createServer } from "node:http";
 const port = Number(process.env.FAKE_API_PORT ?? 4319);
 const META = { 1: { symbol: "BTC", name: "Bitcoin", slug: "bitcoin" }, 1027: { symbol: "ETH", name: "Ethereum", slug: "ethereum" } };
 
-let state = { keyExpired: false, prices: { 1: 60000, 1027: 2000 }, posts: {}, calls: [] };
+/**
+ * Prices: `prices` are the current quotes; `history` defines past prices as
+ * base * e^(perHour * hours since t0) per coin, served by quotes/historical.
+ */
+let state = {
+  keyExpired: false,
+  prices: { 1: 60000, 1027: 2000 },
+  history: { t0: Date.parse("2026-11-20T12:00:00.000Z"), coins: { 1: { base: 60000, perHour: 0 }, 1027: { base: 2000, perHour: 0 } } },
+  posts: {},
+  calls: [],
+};
+const historicalPrice = (id, t) => {
+  const m = state.history.coins[id];
+  return m ? m.base * Math.exp((m.perHour * (t - state.history.t0)) / 3_600_000) : null;
+};
 
 const ok = (data, credits = 1) => ({ data, status: { timestamp: new Date().toISOString(), error_code: 0, error_message: null, elapsed: 1, credit_count: credits } });
 // Mirrors the live refusal saved on 2026-11-26, including error_code as a number.
@@ -61,6 +75,23 @@ createServer(async (req, res) => {
   switch (url.pathname) {
     case "/v3/cryptocurrency/listings/latest":
       return send(res, 200, ok(Object.entries(META).map(([id, m]) => ({ id: Number(id), ...m }))));
+    case "/v1/cryptocurrency/trending/latest":
+      return send(res, 200, ok([{ id: 1027, symbol: "ETH" }]));
+    case "/v3/cryptocurrency/quotes/historical": {
+      const start = Date.parse(url.searchParams.get("time_start"));
+      const end = Date.parse(url.searchParams.get("time_end"));
+      const data = {};
+      for (const id of url.searchParams.get("id").split(",").map(Number)) {
+        if (!META[id]) continue;
+        const quotes = [];
+        for (let t = Math.ceil(start / 300_000) * 300_000; t <= end; t += 300_000) quotes.push({ timestamp: new Date(t).toISOString(), quote: { USD: { price: historicalPrice(id, t) } } });
+        data[id] = { id, ...META[id], quotes };
+      }
+      return send(res, 200, ok(data));
+    }
+    case "/v1/content/posts/latest":
+      // Not in the Startup plan (live, 2026-12-01).
+      return send(res, 403, { status: { error_code: 1006, error_message: "Your API Key subscription plan doesn't support this endpoint.", credit_count: 0 } });
     case "/v1/community/trending/token": {
       const limit = Number(url.searchParams.get("limit"));
       // The live API rejects limits outside 1..5 (saved response, 2026-11-26).
@@ -69,10 +100,9 @@ createServer(async (req, res) => {
     }
     case "/v3/cryptocurrency/quotes/latest": {
       const ids = url.searchParams.get("id").split(",").map(Number);
-      return send(res, 200, ok(Object.fromEntries(ids.filter((id) => META[id]).map((id) => [id, { id, ...META[id], quote: { USD: { price: state.prices[id], last_updated: new Date().toISOString() } } }]))));
+      // v3 shape, as returned live on 2026-12-01: data is a list, quote is a list of currencies.
+      return send(res, 200, ok(ids.filter((id) => META[id]).map((id) => ({ id, ...META[id], quote: [{ id: 2781, symbol: "USD", price: state.prices[id], last_updated: new Date().toISOString() }] }))));
     }
-    case "/v1/content/posts/latest":
-      return send(res, 200, ok({ list: state.posts[url.searchParams.get("id")] ?? [], last_score: "1" }, 0));
     default:
       return send(res, 404, { status: { error_code: 404, error_message: "not found" } });
   }

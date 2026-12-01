@@ -47,7 +47,7 @@ export default async function CallPage({ params }: { params: Promise<{ id: strin
               {c.nickname}
             </Link>
             <div className="text-sm">
-              <Time date={c.postTime} /> <span className="text-ink-3">· {utc(c.postTime)}</span>
+              <Time date={c.postTime} errorMs={c.post.timeErrorMs} /> <span className="text-ink-3">· {c.post.timeErrorMs > 0 ? "about " : ""}{utc(c.postTime)}</span>
             </div>
           </div>
         </div>
@@ -57,6 +57,11 @@ export default async function CallPage({ params }: { params: Promise<{ id: strin
           <DirectionChip direction={c.direction} />
           <span className="text-sm text-ink-3">{c.directionSource === "declared_tag" ? "Direction from the author's own tag" : "Direction read from the text by the classifier"}</span>
         </div>
+        {c.post.source === "extension" ? (
+          <p className="mt-3 text-sm text-ink-3">
+            Reported by the Track Record extension from the public Community page, which showed the post as &ldquo;{c.post.ageText}&rdquo; old. The post time is derived from that, so it is accurate to ±{c.post.timeErrorMs >= 3_600_000 ? `${Math.round(c.post.timeErrorMs / 3_600_000)} h` : `${Math.round(c.post.timeErrorMs / 60_000)} min`}; horizons shorter than four times that are not graded.
+          </p>
+        ) : null}
         {!isDemo ? (
           <p className="mt-3 text-sm">
             <TextLink href={cmcPostUrl(c.postId)} external>

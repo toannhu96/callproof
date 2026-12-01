@@ -21,7 +21,7 @@ const M = { top: 16, right: 20, bottom: 44, left: 68 };
  * One axis pair, two series: ranked authors (filled) and authors with too few
  * calls to rank (hollow, muted). The table below the chart is the accessible view.
  */
-export function PopularityScatter({ points }: { points: ScatterPoint[] }) {
+export function PopularityScatter({ points, measure = "Total likes on the author's calls" }: { points: ScatterPoint[]; measure?: string }) {
   const [active, setActive] = useState<ScatterPoint | null>(null);
 
   const maxLikes = Math.max(10, ...points.map((p) => p.likes));
@@ -36,7 +36,7 @@ export function PopularityScatter({ points }: { points: ScatterPoint[] }) {
 
   return (
     <figure className="relative">
-      <svg viewBox={`0 0 ${W} ${H}`} className="h-auto w-full" role="img" aria-label="Scatter plot of each author's total likes against their hit rate. The full data is in the table below.">
+      <svg viewBox={`0 0 ${W} ${H}`} className="h-auto w-full" role="img" aria-label={`Scatter plot of each author's ${measure} against their hit rate. The full data is in the table below.`}>
         {yTicks.map((t) => (
           <g key={t}>
             <line x1={M.left} x2={W - M.right} y1={y(t)} y2={y(t)} stroke="var(--border)" strokeWidth={1} strokeDasharray={t === 0.5 ? undefined : "2 4"} />
@@ -54,7 +54,7 @@ export function PopularityScatter({ points }: { points: ScatterPoint[] }) {
           </text>
         ))}
         <text x={(M.left + W - M.right) / 2} y={H - 6} textAnchor="middle" fontSize={12} fill="var(--text-2)">
-          Total likes on the author's calls (log scale)
+          {measure} (log scale)
         </text>
         <text x={14} y={(M.top + H - M.bottom) / 2} textAnchor="middle" fontSize={12} fill="var(--text-2)" transform={`rotate(-90 14 ${(M.top + H - M.bottom) / 2})`}>
           Hit rate
@@ -80,7 +80,7 @@ export function PopularityScatter({ points }: { points: ScatterPoint[] }) {
                 fill="transparent"
                 tabIndex={0}
                 role="img"
-                aria-label={`${p.name}: ${Math.round(p.hitRate * 100)}% hit rate over ${p.decided} graded calls, ${p.likes} likes`}
+                aria-label={`${p.name}: ${Math.round(p.hitRate * 100)}% hit rate over ${p.decided} graded calls, ${measure}: ${p.likes}`}
                 onMouseEnter={() => setActive(p)}
                 onMouseLeave={() => setActive(null)}
                 onFocus={() => setActive(p)}
@@ -101,7 +101,9 @@ export function PopularityScatter({ points }: { points: ScatterPoint[] }) {
           <div className="num text-ink-2">
             {Math.round(active.hitRate * 100)}% hit rate ({active.decided} graded)
           </div>
-          <div className="num text-ink-2">{active.likes.toLocaleString("en-US")} likes</div>
+          <div className="num text-ink-2">
+            {measure}: {active.likes.toLocaleString("en-US")}
+          </div>
           {!active.ranked ? <div className="text-ink-3">Too few calls to rank</div> : null}
         </div>
       ) : null}

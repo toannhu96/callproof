@@ -39,20 +39,39 @@ export const postsResponseSchema = z.object({
   status: statusSchema,
 });
 
-export const quotesLatestSchema = z.object({
-  data: z.record(
-    z.string(),
-    z
-      .object({
-        id: z.number(),
-        symbol: z.string(),
-        name: z.string().optional(),
-        quote: z.record(z.string(), z.object({ price: z.number().nullable(), last_updated: z.string().optional() }).loose()),
-      })
-      .loose(),
-  ),
-  status: statusSchema,
-});
+const latestQuoteCoin = z
+  .object({
+    id: z.number(),
+    symbol: z.string(),
+    name: z.string().optional(),
+    slug: z.string().optional(),
+    // v3 (live, 2026-12-01): an array of { id, symbol: "USD", price }. Older versions: keyed by currency.
+    quote: z.union([
+      z.array(z.object({ symbol: z.string(), price: z.number().nullable() }).loose()),
+      z.record(z.string(), z.object({ price: z.number().nullable() }).loose()),
+    ]),
+  })
+  .loose();
+
+export interface LatestPrice {
+  id: number;
+  symbol: string;
+  name: string | null;
+  slug: string | null;
+  priceUsd: number | null;
+}
+
+/** /v3/cryptocurrency/quotes/latest. Normalised to one row per coin with its USD price. */
+export const quotesLatestSchema = z
+  .object({ data: z.union([z.array(latestQuoteCoin), z.record(z.string(), latestQuoteCoin)]), status: statusSchema })
+  .transform((res) => {
+    const coins = Array.isArray(res.data) ? res.data : Object.values(res.data);
+    const prices: LatestPrice[] = coins.map((c) => {
+      const usd = Array.isArray(c.quote) ? c.quote.find((q) => q.symbol === "USD") : c.quote.USD;
+      return { id: c.id, symbol: c.symbol, name: c.name ?? null, slug: c.slug ?? null, priceUsd: usd?.price ?? null };
+    });
+    return { prices, status: res.status };
+  });
 
 export const listingsLatestSchema = z.object({
   data: z.array(z.object({ id: z.number(), symbol: z.string(), name: z.string(), slug: z.string().optional() }).loose()),
@@ -109,3 +128,18 @@ export function readDeclaredTag(post: Record<string, unknown>): "bullish" | "bea
   }
   return null;
 }
+
+/** /v3/cryptocurrency/quotes/historical, keyed by coin id (shape checked live on 2026-12-01). */
+export const quotesHistoricalSchema = z.object({
+  data: z.record(
+    z.string(),
+    z
+      .object({
+        id: z.number(),
+        symbol: z.string(),
+        quotes: z.array(z.object({ timestamp: z.string(), quote: z.record(z.string(), z.object({ price: z.number().nullable() }).loose()) }).loose()).default([]),
+      })
+      .loose(),
+  ),
+  status: statusSchema,
+});

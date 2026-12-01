@@ -43,10 +43,14 @@ export async function getOverview(db: Db) {
  */
 export async function getPopularityVsAccuracy(db: Db, horizon: HorizonKey = PRIMARY_HORIZON) {
   const rows = await db
-    .select({ authorId: authorStats.authorId, hits: authorStats.hits, misses: authorStats.misses, totalLikes: authorStats.totalLikes })
+    .select({ authorId: authorStats.authorId, hits: authorStats.hits, misses: authorStats.misses, totalLikes: authorStats.totalLikes, influence: authors.influenceScore })
     .from(authorStats)
+    .innerJoin(authors, eq(authors.id, authorStats.authorId))
     .where(eq(authorStats.horizon, horizon));
-  const withCalls = rows.filter((r) => r.hits + r.misses > 0).sort((x, y) => y.totalLikes - x.totalLikes);
+  // Influence Score (read from the page by the extension) when known; likes otherwise.
+  const byInfluence = rows.some((r) => r.influence !== null);
+  const popularity = (r: (typeof rows)[number]) => (byInfluence ? (r.influence ?? 0) : r.totalLikes);
+  const withCalls = rows.filter((r) => r.hits + r.misses > 0).sort((x, y) => popularity(y) - popularity(x));
   if (withCalls.length < 10) return null;
   const cut = Math.max(1, Math.round(withCalls.length * 0.2));
   const pool = (list: typeof withCalls) => {
@@ -54,7 +58,7 @@ export async function getPopularityVsAccuracy(db: Db, horizon: HorizonKey = PRIM
     const decided = list.reduce((s, r) => s + r.hits + r.misses, 0);
     return { authors: list.length, hits, decided, hitRate: decided > 0 ? hits / decided : null };
   };
-  return { topByLikes: pool(withCalls.slice(0, cut)), everyoneElse: pool(withCalls.slice(cut)), horizon };
+  return { topByLikes: pool(withCalls.slice(0, cut)), everyoneElse: pool(withCalls.slice(cut)), horizon, measure: byInfluence ? ("influence" as const) : ("likes" as const) };
 }
 
 /** How each verdict label has actually performed. */
@@ -78,6 +82,8 @@ const callColumns = {
   postId: posts.id,
   postTime: calls.postTime,
   text: posts.text,
+  source: posts.source,
+  timeErrorMs: posts.timeErrorMs,
   likeCount: posts.likeCount,
   commentCount: posts.commentCount,
   direction: calls.direction,
@@ -148,6 +154,7 @@ export async function getLeaderboard(db: Db, horizon: HorizonKey = PRIMARY_HORIZ
       meanAlphaPct: authorStats.meanAlphaPct,
       totalCalls: authorStats.totalCalls,
       totalLikes: authorStats.totalLikes,
+      influenceScore: authors.influenceScore,
     })
     .from(authorStats)
     .innerJoin(authors, eq(authors.id, authorStats.authorId))
@@ -193,7 +200,7 @@ export async function getCall(db: Db, callId: number) {
   const runIds = [...new Set(snapshotRuns.map((s) => s.runId).filter((id): id is number => id !== null))];
   const receiptFilters = [
     post?.firstSeenRunId ? and(eq(apiReceipts.runId, post.firstSeenRunId), eq(apiReceipts.endpoint, "/v1/content/posts/latest"), sql`${apiReceipts.params}->>'id' = ${String(call!.coinId)}`) : undefined,
-    runIds.length ? and(inArray(apiReceipts.runId, runIds), eq(apiReceipts.endpoint, "/v3/cryptocurrency/quotes/latest")) : undefined,
+    runIds.length ? and(inArray(apiReceipts.runId, runIds), inArray(apiReceipts.endpoint, ["/v3/cryptocurrency/quotes/latest", "/v3/cryptocurrency/quotes/historical"])) : undefined,
   ].filter((f) => f !== undefined);
   const receipts = receiptFilters.length ? await db.select().from(apiReceipts).where(or(...receiptFilters)).orderBy(apiReceipts.fetchedAt) : [];
 
@@ -205,10 +212,10 @@ export async function getBadges(db: Db, nicknames: string[], postIds: string[] =
   const names = [...new Set(nicknames)].slice(0, 100);
   const authorRows = names.length
     ? await db
-        .select({ id: authors.id, nickname: authors.nickname, hits: authorStats.hits, misses: authorStats.misses, hitRate: authorStats.hitRate, wilsonLower: authorStats.wilsonLower, meanAlphaPct: authorStats.meanAlphaPct })
+        .select({ id: authors.id, nickname: authors.nickname, handle: authors.handle, hits: authorStats.hits, misses: authorStats.misses, hitRate: authorStats.hitRate, wilsonLower: authorStats.wilsonLower, meanAlphaPct: authorStats.meanAlphaPct })
         .from(authors)
         .leftJoin(authorStats, and(eq(authorStats.authorId, authors.id), eq(authorStats.horizon, PRIMARY_HORIZON)))
-        .where(inArray(authors.nickname, names))
+        .where(or(inArray(authors.nickname, names), inArray(authors.handle, names)))
     : [];
   const ids = [...new Set(postIds)].slice(0, 200);
   const verdictRows = ids.length
@@ -217,7 +224,7 @@ export async function getBadges(db: Db, nicknames: string[], postIds: string[] =
   return {
     authors: authorRows.map((a) => ({
       id: a.id,
-      nickname: a.nickname,
+      nickname: a.handle ?? a.nickname,
       decided: (a.hits ?? 0) + (a.misses ?? 0),
       hits: a.hits ?? 0,
       hitRate: a.hitRate,

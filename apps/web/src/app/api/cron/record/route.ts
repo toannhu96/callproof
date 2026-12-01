@@ -1,5 +1,6 @@
-import { classifyPost, CmcError, createCmcClient, isKeyUnusable, RECORDER } from "@tr/core";
+import { CmcError, isKeyUnusable, RECORDER } from "@tr/core";
 import { getCreditsUsedSince, recordOnce } from "@tr/db";
+import { classifier, cmcFactory } from "@/lib/cmc";
 import { clockOverride, db, isAuthorizedCron } from "@/lib/server";
 
 export const dynamic = "force-dynamic";
@@ -8,8 +9,8 @@ export const maxDuration = 60;
 /** One recorder pass. Called by the scheduler every five minutes. */
 export async function GET(request: Request) {
   if (!isAuthorizedCron(request)) return Response.json({ error: "unauthorized" }, { status: 401 });
-  const cmcKey = process.env.CMC_PRO_API_KEY;
-  if (!cmcKey) return Response.json({ error: "CMC_PRO_API_KEY is not configured" }, { status: 503 });
+  const cmc = cmcFactory();
+  if (!cmc) return Response.json({ error: "CMC_PRO_API_KEY is not configured" }, { status: 503 });
 
   const d = await db();
 
@@ -22,14 +23,17 @@ export async function GET(request: Request) {
     }
   }
 
-  const openaiKey = process.env.OPENAI_API_KEY;
+  const classify = classifier();
+  // The Startup plan has no Community endpoints; posts then come from the extension (POST /api/v1/observations).
+  const fetchPosts = process.env.POSTS_SOURCE === "api";
   try {
     const stats = await recordOnce(d, {
-      cmc: (onReceipt) => createCmcClient({ apiKey: cmcKey, onReceipt, baseUrl: process.env.CMC_API_BASE || undefined }),
-      classify: openaiKey ? (post) => classifyPost(post, { apiKey: openaiKey, baseUrl: process.env.OPENAI_API_BASE || undefined }) : undefined,
+      cmc,
+      classify,
+      fetchPosts,
       now: clockOverride(request),
     });
-    return Response.json({ ok: true, classifier: openaiKey ? "decisions-api" : "declared-tags-only", stats });
+    return Response.json({ ok: true, classifier: classify ? "decisions-api" : "declared-tags-only", postsSource: fetchPosts ? "api" : "extension", stats });
   } catch (e) {
     if (isKeyUnusable(e)) {
       const err = e as CmcError;

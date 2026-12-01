@@ -7,7 +7,7 @@ import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { createCmcClient, isKeyUnusable, keyInfoSchema, RECORDER } from "../src";
+import { createCmcClient, isKeyUnusable, keyInfoSchema } from "../src";
 
 // Kept apart from fixtures/ itself, which `pnpm probe` overwrites on every run.
 const dir = resolve(dirname(fileURLToPath(import.meta.url)), "../../../fixtures/2026-11-26-expired-key");
@@ -51,9 +51,8 @@ describe("live responses (2026-11-26)", () => {
     expect(body.status.notice).toMatch(/expired/i);
   });
 
-  it("trending tokens rejects limit above 5, so the recorder asks for at most 5", async () => {
+  it("community trending tokens rejects limit above 5 (the recorder no longer uses it)", async () => {
     expect(JSON.parse(raw("community-trending-token-limit10")).status.error_message).toBe("limit must be an integer between 1 and 5");
-    expect(RECORDER.trendingTokens).toBeLessThanOrEqual(5);
     const error = await replay("community-trending-token-limit10", 400).client.trendingTokens(10).catch((e) => e);
     expect(error).toMatchObject({ kind: "http" });
     expect(isKeyUnusable(error)).toBe(false);
