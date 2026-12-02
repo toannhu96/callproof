@@ -36,14 +36,20 @@ export default async function LeaderboardPage({ searchParams }: { searchParams: 
         </EmptyState>
       ) : (
         <>
+          {ranked.length >= 3 ? (
           <Card className="mb-8 p-4">
-            <h2 className="mb-1 text-base font-bold">Does popularity track accuracy?</h2>
-            <p className="mb-3 text-sm text-ink-2">Each dot is one author. If reach went with accuracy, dots would rise to the right.</p>
-            <PopularityScatter
-              measure={measure === "followers" ? "Followers on CoinMarketCap" : measure === "influence" ? "Influence Score" : "Total likes on the author's calls"}
-              points={withRate.map((r) => ({ id: r.authorId, name: r.nickname, likes: reach(r), hitRate: r.hitRate!, decided: r.hits + r.misses, ranked: r.ranked }))}
-            />
-          </Card>
+              <h2 className="mb-1 text-base font-bold">Does popularity track accuracy?</h2>
+              <p className="mb-3 text-sm text-ink-2">Each dot is one author. If reach went with accuracy, dots would rise to the right.</p>
+              <PopularityScatter
+                measure={measure === "followers" ? "Followers on CoinMarketCap" : measure === "influence" ? "Influence Score" : "Total likes on the author's calls"}
+                points={withRate.map((r) => ({ id: r.authorId, name: r.nickname, likes: reach(r), hitRate: r.hitRate!, decided: r.hits + r.misses, ranked: r.ranked }))}
+              />
+            </Card>
+          ) : (
+            <p className="mb-6 max-w-prose rounded-xl bg-surface-2 px-4 py-3 text-sm text-ink-2">
+              The popularity-versus-accuracy chart appears once at least three authors are ranked. Until then, each author&apos;s plausible range below shows how little a short record proves.
+            </p>
+          )}
 
           <h2 id="leaderboard-table" className="mb-3 scroll-mt-4 text-lg font-bold">
             {ranked.length} ranked {ranked.length === 1 ? "author" : "authors"}, {rows.length - ranked.length} not yet ranked

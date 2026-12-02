@@ -185,6 +185,10 @@ export default async function CallPage({ params }: { params: Promise<{ id: strin
         {c.receipts.length === 0 ? (
           <Card className="p-4 text-sm text-ink-3">No receipts are linked to this call.</Card>
         ) : (
+          <>
+          <p className="num mb-3 text-sm font-semibold text-ink-2">
+            {c.receipts.length} CoinMarketCap API {c.receipts.length === 1 ? "call" : "calls"} · {c.receipts.reduce((n, r) => n + (r.creditCount ?? 0), 0)} credits
+          </p>
           <ul className="space-y-3">
             {c.receipts.map((r) => (
               <li key={r.id}>
@@ -196,7 +200,7 @@ export default async function CallPage({ params }: { params: Promise<{ id: strin
                     </span>
                     {r.params.demo === "true" ? <span className="rounded bg-warn-soft px-1.5 py-0.5 text-xs font-semibold text-warn">Demo: not a real call</span> : null}
                   </div>
-                  <pre className="mt-2 overflow-x-auto rounded-lg bg-surface-2 p-3 font-mono text-xs" tabIndex={0}>
+                  <pre className="mt-2 rounded-lg bg-surface-2 p-3 font-mono text-xs break-all whitespace-pre-wrap" tabIndex={0}>
                     {receiptToCurl(r)}
                   </pre>
                   <p className="mt-2 font-mono text-xs break-all text-ink-3">sha256 {r.bodySha256}</p>
@@ -204,6 +208,7 @@ export default async function CallPage({ params }: { params: Promise<{ id: strin
               </li>
             ))}
           </ul>
+          </>
         )}
       </section>
     </>
