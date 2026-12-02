@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { HORIZONS, REASON_TEXT, receiptToCurl, type VerdictReason } from "@tr/core";
+import { GRADING, HORIZONS, REASON_TEXT, receiptToCurl, type VerdictReason } from "@tr/core";
 import { getCall } from "@tr/db";
 import { Avatar, Card, Change, CoinTag, DirectionChip, ResultChip, TextLink, Time, VerdictChip } from "@/components/ui";
 import { cmcPostUrl, usd, utc } from "@/lib/format";
@@ -57,7 +57,16 @@ export default async function CallPage({ params }: { params: Promise<{ id: strin
             </div>
           </div>
         </div>
-        <blockquote className="mt-4 border-l-2 border-border pl-4 text-[15px] break-words whitespace-pre-line">{c.post.text}</blockquote>
+        {c.post.text.length > 420 ? (
+          <details className="group mt-4">
+            <summary className="cursor-pointer list-none">
+              <blockquote className="line-clamp-4 border-l-2 border-border pl-4 text-[15px] break-words whitespace-pre-line group-open:line-clamp-none">{c.post.text}</blockquote>
+              <span className="mt-1 inline-block pl-4 text-sm font-semibold text-accent group-open:hidden">Show the full post</span>
+            </summary>
+          </details>
+        ) : (
+          <blockquote className="mt-4 border-l-2 border-border pl-4 text-[15px] break-words whitespace-pre-line">{c.post.text}</blockquote>
+        )}
         <div className="mt-4 flex flex-wrap items-center gap-2">
           <CoinTag id={c.coinId} symbol={c.symbol} />
           <DirectionChip direction={c.direction} />
@@ -99,10 +108,18 @@ export default async function CallPage({ params }: { params: Promise<{ id: strin
             <dd className="text-right">
               <Change value={c.call.drift24hPct} />
             </dd>
-            <dt className="text-ink-3">Specificity (0–3)</dt>
-            <dd className="text-right">{c.post.specificity === null ? "–" : c.post.specificity.toFixed(1)}</dd>
-            <dt className="text-ink-3">Call probability</dt>
-            <dd className="text-right">{c.post.callProbability === null ? "–" : c.post.callProbability.toFixed(2)}</dd>
+            {c.post.specificity !== null ? (
+              <>
+                <dt className="text-ink-3">Specificity (0–3)</dt>
+                <dd className="text-right">{c.post.specificity.toFixed(1)}</dd>
+              </>
+            ) : null}
+            {c.post.callProbability !== null ? (
+              <>
+                <dt className="text-ink-3">Call probability</dt>
+                <dd className="text-right">{c.post.callProbability.toFixed(2)}</dd>
+              </>
+            ) : null}
           </dl>
         </Card>
 
@@ -169,11 +186,17 @@ export default async function CallPage({ params }: { params: Promise<{ id: strin
           {now ? (
             <p className="num mt-3 flex flex-wrap items-center gap-x-2 text-sm text-ink-2">
               {c.symbol} price now: <strong className="text-ink">{usd(now.priceUsd)}</strong>
-              <Change value={sincePost} suffix="since the post" />
+              <span>
+                ({sincePost !== null ? `${sincePost >= 0 ? "up" : "down"} ${Math.abs(sincePost).toFixed(1)}% since the post` : "no price at post"})
+              </span>
+              <span className="text-ink-3">·</span>
+              <span className="inline-flex items-center gap-1">
+                so far for this call: <Change value={sincePostForCall} />
+              </span>
               <span className="text-xs text-ink-3">as of {utc(now.at)}, refreshed at most every 5 minutes</span>
             </p>
           ) : null}
-          <p className="mt-3 text-sm text-ink-3">"Result" is the coin's move in the direction of the call. "vs BTC" subtracts the same stance on Bitcoin over the same window.</p>
+          <p className="mt-3 text-sm text-ink-3">"Result" is the coin's move in the direction of the call; within ±{GRADING.flatBandPct}% it counts as flat, neither hit nor miss. "vs BTC" subtracts the same stance on Bitcoin over the same window.</p>
         </Card>
       </div>
 
