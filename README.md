@@ -137,7 +137,11 @@ pnpm typecheck
    On Vercel the build also runs the migrations when `DATABASE_URL` is set.
 4. Deploy `apps/web` to Vercel with `CMC_PRO_API_KEY`, `OPENAI_API_KEY`, `DATABASE_URL`, `CRON_SECRET` and `NEXT_PUBLIC_SITE_URL`.
    Leave `POSTS_SOURCE` empty: posts come from the extension.
-5. `apps/web/vercel.json` schedules the recorder every 5 minutes and the grader hourly. If the Vercel plan does not allow 5-minute crons, call the same routes from any scheduler with `Authorization: Bearer $CRON_SECRET`.
+5. `apps/web/vercel.json` runs the recorder and the grader once a day, the most a
+   Vercel Hobby plan allows. Grading does not depend on the schedule: exit prices
+   come from CoinMarketCap's price history, so a late run grades correctly. To grade
+   sooner, call the same routes from any scheduler (or a Pro plan cron) with
+   `Authorization: Bearer $CRON_SECRET`, e.g. `/api/cron/grade` every 15 minutes.
 6. Build the extension against the deployed site:
    ```bash
    WXT_API_BASE=https://your-site.example pnpm --filter @tr/extension build
