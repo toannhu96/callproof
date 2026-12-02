@@ -1,5 +1,5 @@
 import { createCmcClient, type ApiReceipt, type Classification, type PagePost } from "@tr/core";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { currentPrices, getCall, getDataMode, getFeed, getLatestGradedCallId, ingestPost, getLeaderboard, getOverview, getVerdictScorecard, gradeOnce, recordOnce, seedDemo, type DbHandle } from "../src";
 import { testDb } from "./test-db";
@@ -317,6 +317,11 @@ describe("posts checked from a link", () => {
     expect(calls).toBe(1);
     await currentPrices(handle.db, cmc, [1027], { now: new Date(t.getTime() + 6 * 60_000) });
     expect(calls).toBe(2);
+    // The snapshot and its quotes/latest receipt share a run, so a call using that price can link it.
+    const [snap] = await handle.db.select().from(priceSnapshots).where(and(eq(priceSnapshots.coinId, 1027), eq(priceSnapshots.at, t)));
+    expect(snap!.runId).not.toBeNull();
+    const linked = await handle.db.select().from(apiReceipts).where(eq(apiReceipts.runId, snap!.runId!));
+    expect(linked.map((r) => r.endpoint)).toEqual(["/v3/cryptocurrency/quotes/latest"]);
     // Without a key, the newest stored price is still shown.
     expect((await currentPrices(handle.db, null, [1027], { now: new Date(t.getTime() + HOUR_MS) })).get(1027)?.priceUsd).toBe(2222);
   });

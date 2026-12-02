@@ -137,7 +137,7 @@ export default async function CallPage({ params }: { params: Promise<{ id: strin
                   Price
                 </th>
                 <th scope="col" className="r">
-                  Result
+                  For the call
                 </th>
                 <th scope="col" className="r">
                   vs BTC
@@ -198,7 +198,7 @@ export default async function CallPage({ params }: { params: Promise<{ id: strin
               </span>
             </p>
           ) : null}
-          <p className="mt-3 text-sm text-ink-3">"Result" is the coin's move in the direction of the call; within ±{GRADING.flatBandPct}% it counts as flat, neither hit nor miss. "vs BTC" subtracts the same stance on Bitcoin over the same window.</p>
+          <p className="mt-3 text-sm text-ink-3">"For the call" is the coin's move in the call's direction (a fall counts as a gain for a bearish call); within ±{GRADING.flatBandPct}% it counts as flat, neither hit nor miss. "vs BTC" subtracts the same stance on Bitcoin over the same window.</p>
         </Card>
       </div>
 

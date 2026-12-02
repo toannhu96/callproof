@@ -1,5 +1,5 @@
 import { LEADERBOARD, PRIMARY_HORIZON, type HorizonKey } from "@tr/core";
-import { and, desc, eq, gte, inArray, lt, or, sql } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, isNull, lt, lte, or, sql } from "drizzle-orm";
 import type { Db } from "./client";
 import { apiReceipts, authors, authorStats, calls, coins, meta, outcomes, posts, priceSnapshots, runs, verdicts } from "./schema";
 
@@ -211,9 +211,22 @@ export async function getCall(db: Db, callId: number) {
     ? await db.select({ runId: priceSnapshots.runId, at: priceSnapshots.at }).from(priceSnapshots).where(and(eq(priceSnapshots.coinId, call!.coinId), inArray(priceSnapshots.at, priceTimes)))
     : [];
   const runIds = [...new Set(snapshotRuns.map((s) => s.runId).filter((id): id is number => id !== null))];
+  // Snapshots saved by "price now" before it recorded a run have no run id. Their receipt is
+  // the latest-quote call for this coin made just before the snapshot time.
+  const orphanTimes = snapshotRuns.filter((s) => s.runId === null).map((s) => s.at);
+  const orphanFilters = orphanTimes.map((at) =>
+    and(
+      isNull(apiReceipts.runId),
+      eq(apiReceipts.endpoint, "/v3/cryptocurrency/quotes/latest"),
+      gte(apiReceipts.fetchedAt, new Date(at.getTime() - 30_000)),
+      lte(apiReceipts.fetchedAt, new Date(at.getTime() + 5_000)),
+      sql`(',' || (${apiReceipts.params}->>'id') || ',') like ${"%," + call!.coinId + ",%"}`,
+    ),
+  );
   const receiptFilters = [
     post?.firstSeenRunId ? and(eq(apiReceipts.runId, post.firstSeenRunId), eq(apiReceipts.endpoint, "/v1/content/posts/latest"), sql`${apiReceipts.params}->>'id' = ${String(call!.coinId)}`) : undefined,
     runIds.length ? and(inArray(apiReceipts.runId, runIds), inArray(apiReceipts.endpoint, ["/v3/cryptocurrency/quotes/latest", "/v3/cryptocurrency/quotes/historical"])) : undefined,
+    ...orphanFilters,
   ].filter((f) => f !== undefined);
   const receipts = receiptFilters.length ? await db.select().from(apiReceipts).where(or(...receiptFilters)).orderBy(apiReceipts.fetchedAt) : [];
 

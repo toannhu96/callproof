@@ -725,15 +725,18 @@ export async function currentPrices(
   });
   if (stale.length === 0 || !cmc) return out;
 
+  // One run per fetch, so the snapshots and the receipt share a run id: a call page that
+  // later uses one of these prices (e.g. as an exit price) can link the quote behind it.
+  const runId = await startRun(db, "ingest", now);
   try {
-    const client = cmc(async (r) => {
-      await db.insert(apiReceipts).values({ ...r, runId: null });
-    });
+    const client = cmc(receiptWriter(db, runId));
     const quotes = await client.quotesLatest(stale);
-    const rows = quotes.data.prices.flatMap((q) => (typeof q.priceUsd === "number" && q.priceUsd > 0 ? [{ coinId: q.id, at: now, priceUsd: q.priceUsd, runId: null }] : []));
+    const rows = quotes.data.prices.flatMap((q) => (typeof q.priceUsd === "number" && q.priceUsd > 0 ? [{ coinId: q.id, at: now, priceUsd: q.priceUsd, runId }] : []));
     if (rows.length > 0) await db.insert(priceSnapshots).values(rows).onConflictDoNothing();
     for (const r of rows) out.set(r.coinId, { priceUsd: r.priceUsd, at: r.at });
+    await finishRun(db, runId, { prices: rows.length }, undefined, now);
   } catch (e) {
+    await finishRun(db, runId, {}, e instanceof Error ? e.message : String(e), now);
     if (!(e instanceof CmcError)) throw e;
   }
   return out;
