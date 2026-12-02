@@ -35,7 +35,7 @@ export const posts = pgTable(
     language: text("language"),
     declaredTag: text("declared_tag").$type<"bullish" | "bearish">(),
     /** api = CMC Community API; extension = reported by the browser extension from the public page. */
-    source: text("source").$type<"api" | "extension">().notNull().default("api"),
+    source: text("source").$type<"api" | "extension" | "link">().notNull().default("api"),
     /** Half-width of the window the true post time lies in; 0 when the API gave an exact time. */
     timeErrorMs: integer("time_error_ms").notNull().default(0),
     /** The age text the page showed, kept as evidence for the derived post time. */

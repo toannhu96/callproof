@@ -18,7 +18,7 @@ export default async function JudgePage() {
       title: "Check that the recorder is live",
       body: lastRun ? (
         <>
-          Last recorder pass started <strong className="text-ink">{timeAgo(lastRun.startedAt)}</strong> ({utc(lastRun.startedAt)}). It runs every five minutes.{" "}
+          Last recorder pass started <strong className="text-ink">{timeAgo(lastRun.startedAt)}</strong> ({utc(lastRun.startedAt)}). It runs once a day; checking a post link prices and grades that post straight away.{" "}
           {lastRun.error ? <span className="text-bad">That pass ended with an error: {lastRun.error}</span> : null}
         </>
       ) : (

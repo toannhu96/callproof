@@ -9,28 +9,24 @@ and keeps a public record per author.
 
 Entry for *Build with CMC: API Hackathon, Round 2*.
 
-> **Status: running live on a Startup key since 2026-12-01.** CoinMarketCap's
-> Startup plan refuses every Community endpoint (HTTP 403, error 1006), so posts
-> come from the browser extension and prices come from the API. A live pass
-> recorded 34 coins, took 6 real posts from the Community page, created 3 calls
-> from authors' own tags with entry prices from CoinMarketCap price history, and
-> spent 10 credits. No call has reached a horizon yet, so no live hit rate exists.
+> **Status: live at https://track-record-lyart.vercel.app** (Vercel + TiDB Cloud
+> Postgres, CoinMarketCap Startup key). CoinMarketCap's Startup plan refuses every
+> Community endpoint (HTTP 403, error 1006), so posts come from links people paste:
+> the server reads that one public post page and prices it from the API.
 > See [What is not done yet](#what-is-not-done-yet).
 
 ## What it does
 
-1. **Collects posts** through the extension: when someone views `coinmarketcap.com/community`, it reports what the page already shows (post id, handle, tagged coins, Bullish/Bearish tag, age, text). Sharing can be turned off in the extension popup.
-2. **Prices** every post from CoinMarketCap: the entry price, and the prices an hour and a day before, from 5-minute price history. A recorder also stores a price for the top and trending coins every five minutes.
+1. **Checks a post from its link.** Paste `https://coinmarketcap.com/community/post/<id>` on the home page. The server reads that public post page once and takes the author, tagged coins, Bullish/Bearish tag, exact time and text from CoinMarketCap's own page data. Only the id is taken from the paste; the page fetched is always the canonical CMC URL.
+2. **Prices** the post from CoinMarketCap: the entry price, the prices an hour and a day before, and the price at every horizon already passed, from 5-minute price history. A post from last week is graded at 1h, 24h and 7d the moment it is checked. A daily recorder also stores prices for the top and trending coins.
 3. **Reads** untagged posts with OpenAI's Decisions API to decide whether they are price calls, and in which direction. Posts the author tagged Bullish or Bearish skip the model.
 4. **Grades** each call 1 hour, 24 hours and 7 days later: the coin's move in the call's direction, and that move minus Bitcoin's. A horizon is graded only if the post time is known well enough for it (see below).
 5. **Ranks** authors by the lower bound of their hit rate, so a long record beats a lucky short one.
 6. **Issues a verdict** on each new call (Follow, Skip, Fade) from fixed rules over the author's record, and publishes how those verdicts turned out.
 7. **Shows its work**: every number links to the CoinMarketCap request behind it, with a `curl` line and a response hash.
 
-Two surfaces share one backend:
-
-- **Web app**: live feed, leaderboard, author pages, a receipt page per call, and `/judge`, a no-login walkthrough.
-- **Browser extension**: adds each author's hit rate beside their posts on `coinmarketcap.com/community`.
+The web app has the paste-a-link box, a live feed, a leaderboard, author pages, a
+receipt page per call, and `/judge`, a no-login walkthrough.
 
 Design rule: **code computes every number; the model only reads text.** The
 verdict is never chosen by a model.
@@ -59,14 +55,16 @@ Real response, `quotes/historical` for BTC and ETH at 5 minutes, 2026-12-01 (tri
  "status": {"error_code": 0, "credit_count": 1, "elapsed": 10}}
 ```
 
-### How a post gets its time
+### How a post is read
 
-The Community page shows an age ("15 minutes", "2h", "Nov 30"), not a time. The
-server takes its own clock when the report arrives, subtracts the age, and keeps
-the error: ±30 s for minutes, ±30 min for hours, ±12 h for days, ±14 h for a
-date. A horizon is graded only when the error is at most a quarter of it, so an
-hour-old post is graded at 24h and 7d, and a date-only post at 7d. The rest are
-shown as "Not graded". The client's clock is never used.
+The post page embeds the post as JSON (`<script id="__NEXT_DATA__">`, under
+`props.pageProps.dehydratedState`). From it: `postTime` (exact, epoch ms),
+`owner.handle`, `currencies` (CMC coin ids; the main coin is the first one tagged in
+the text), `textContent` and `sentiment`. The Bullish/Bearish tag on feed cards
+matched the sign of `sentiment` in every post checked (6 of 6, saved in
+`fixtures/2026-12-02-post-pages/`); the `bullish` field did not, and is ignored.
+Whether the author picks that tag or CMC assigns it is undocumented, so the site
+calls it "the tag CoinMarketCap shows". Untagged posts go to the classifier.
 
 ## Run it locally
 
@@ -101,11 +99,10 @@ server (each suite creates and drops its own database):
 TEST_DATABASE_URL=postgresql://user@localhost:5432/postgres pnpm --filter @tr/db test
 ```
 
-End-to-end: builds the app and the extension, starts them against stand-in
-CoinMarketCap and OpenAI servers on a throwaway database, and drives the whole
-flow in a browser (extension reports posts, prices from history, classify, grade
-at 1h and 24h, every page, the public API, a refused key, and the extension's
-badges and reports on a copy of the Community page):
+End-to-end: builds the app, starts it against stand-in CoinMarketCap (API and post
+pages) and OpenAI servers on a throwaway database, and drives the whole flow in a
+browser (paste links, prices from history, classify, grade at 1h and 24h, bad links,
+every page, the public API and a refused key):
 
 ```bash
 pnpm e2e
@@ -136,43 +133,30 @@ pnpm typecheck
    `FILTER`, `jsonb`, `timestamptz`) and per app query, and leaves nothing behind.
    On Vercel the build also runs the migrations when `DATABASE_URL` is set.
 4. Deploy `apps/web` to Vercel with `CMC_PRO_API_KEY`, `OPENAI_API_KEY`, `DATABASE_URL`, `CRON_SECRET` and `NEXT_PUBLIC_SITE_URL`.
-   Leave `POSTS_SOURCE` empty: posts come from the extension.
+   Leave `POSTS_SOURCE` empty: posts come from checked links.
 5. `apps/web/vercel.json` runs the recorder and the grader once a day, the most a
    Vercel Hobby plan allows. Grading does not depend on the schedule: exit prices
    come from CoinMarketCap's price history, so a late run grades correctly. To grade
    sooner, call the same routes from any scheduler (or a Pro plan cron) with
    `Authorization: Bearer $CRON_SECRET`, e.g. `/api/cron/grade` every 15 minutes.
-6. Build the extension against the deployed site:
-   ```bash
-   WXT_API_BASE=https://your-site.example pnpm --filter @tr/extension build
-   ```
-   Load `apps/extension/.output/chrome-mv3` via `chrome://extensions` → Developer mode → Load unpacked.
-   Against a local server (`http://localhost:3000`), Chrome blocks a public page
-   from calling `localhost` unless the extension is allowed local network access;
-   a deployed HTTPS site has no such problem.
-
 ## Layout
 
 ```
 apps/web         Next.js app: pages, public read API, cron routes
-apps/extension   Manifest V3 extension (WXT): content script and popup
 packages/core    Pure logic: CMC client, grading, statistics, verdict rules, classifier
 packages/db      Drizzle schema, migrations, recorder/grader pipeline, queries
 eval/            Hand-labelled posts for fitting classifier thresholds (empty until labelled)
-fixtures/        Raw CoinMarketCap responses saved by the probe
+fixtures/        Raw CoinMarketCap responses and post pages saved live
 ```
 
 ## What is not done yet
 
-- **No graded live calls yet.** The first live posts were taken on 2026-12-01; their 24h and 7d horizons fall due after that. Hit rates need days of extension use before 9 Dec.
-- **Coverage depends on extension users.** Only posts someone viewed with the extension are recorded, so a record is a sample of an author's calls.
-- **Reports are not verified.** Anyone can post an observation to the API. Mitigations: per-IP rate limit (20 requests a minute, 50 posts each), first report wins, only coins CoinMarketCap knows, and every call links to the original post. This is not a proof.
-- **Post times are approximate** (see above). The 1h horizon is graded only for posts reported within minutes of being made.
-- **Ask CoinMarketCap** whether reading the public Community page this way is acceptable for the hackathon. No server-side scraping is done.
+- **Hit rates need checked posts.** Records grow only as people paste links. A record is the sample of an author's calls that people chose to check, not all of them.
+- **The tag is CoinMarketCap's displayed tag**, read from the sign of `sentiment` (6 of 6 cards matched). Whether the author chose it is undocumented.
+- **The server reads CMC post pages.** One page per checked link, like a link preview, and no crawling. CMC could block or change these pages; checking then fails with a clear message and existing calls are unaffected. Ask CoinMarketCap whether this is acceptable for the hackathon.
 - **Decisions API never called for real.** Tagged posts skip it; untagged posts wait as "pending" until `OPENAI_API_KEY` is set. Request and response handling are unit-tested against OpenAI's reference shape only.
 - **Classifier thresholds are provisional** until `eval/labels.jsonl` is filled and `pnpm eval` is run.
-- **Extension:** selectors were verified against the live page on 2026-11-24 and 2026-12-01. It has no icons yet, which the Chrome Web Store requires.
-- **Rate limiting** on the public API is per server instance; the CDN cache is the main protection for reads.
+- **Rate limiting** is per server instance: 10 link checks a minute per IP, and the CDN cache protects reads. A post already stored costs nothing to check again.
 - Not done from the plan: per-author share images, the KOL-wallet signal.
 
 ## Notes

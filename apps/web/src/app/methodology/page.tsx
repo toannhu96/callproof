@@ -20,24 +20,21 @@ export default function MethodologyPage() {
 
       <Section title="1. Recording">
         <p>
-          Posts come from the Track Record browser extension. CoinMarketCap&apos;s API plans available to this project (Startup) do not include the Community endpoints, so when someone with the extension views{" "}
-          <a className="text-accent underline underline-offset-2" href="https://coinmarketcap.com/community/">
-            coinmarketcap.com/community
-          </a>
-          , it reports what the page already shows publicly: the post id, the author&apos;s handle, the tagged coins, the Bullish/Bearish tag, the post&apos;s age and its text. Nothing about the viewer is sent, and sharing can be turned off in the extension.
+          Posts come from links. Anyone can paste a CoinMarketCap Community post link on the home page. Our server then reads that one public post page, as a link preview would, and takes the post from CoinMarketCap&apos;s own page data: the author&apos;s handle, the coins it tags, the Bullish/Bearish tag, the exact time and the text. Only the post id is taken from what was pasted; the page fetched is always the canonical coinmarketcap.com address. There is no crawling. CoinMarketCap&apos;s API plan available to this project (Startup) does not include the Community endpoints.
         </p>
-        <p>The first report of a post wins. Later reports cannot change its author, coins, tag or time.</p>
+        <p>A post is stored once. Checking the same link again shows the stored call and changes nothing.</p>
         <p>
-          Prices come from the CoinMarketCap API. Every five minutes the recorder stores one price for the top {RECORDER.topCoins} coins and {RECORDER.trendingTokens} trending coins. When a post arrives, its entry price and the prices one hour and one day before are fetched from CoinMarketCap&apos;s 5-minute price history.
+          Prices come from the CoinMarketCap API. When a post is checked, its entry price and the prices one hour and one day before are fetched from CoinMarketCap&apos;s 5-minute price history, along with the price at every horizon that has already passed. Once a day the recorder also stores one price for the top {RECORDER.topCoins} coins and {RECORDER.trendingTokens} trending coins.
         </p>
         <p>Each API call is logged with its endpoint, parameters, HTTP status, credit cost and a SHA-256 hash of the response.</p>
       </Section>
 
-      <Section title="2. Post times">
+      <Section title="2. Post times and direction">
+        <p>The post page carries the exact time a post was made, so every horizon, including 1 hour, is graded from that moment.</p>
         <p>
-          The Community page shows a post&apos;s age (&ldquo;15 minutes&rdquo;, &ldquo;2h&rdquo;, &ldquo;Nov 17&rdquo;), not its exact time. The post time is our server&apos;s clock when the report arrived, minus that age, placed in the middle of the possible range. The error is half a unit: &plusmn;30 seconds for minutes, &plusmn;30 minutes for hours, &plusmn;12 hours for days, and &plusmn;14 hours for a date.
+          The direction is the Bullish/Bearish tag CoinMarketCap shows on the post card. The page data has no field named for it; the tag matched the sign of the post&apos;s <code>sentiment</code> value in every post we checked (negative is Bearish, positive is Bullish, zero is no tag). Whether the author picks that tag or CoinMarketCap assigns it is not documented, so this site calls it CoinMarketCap&apos;s tag, not the author&apos;s. Posts without a tag are read by the classifier below.
         </p>
-        <p>A horizon is graded only if the error is at most a quarter of it. So a post reported as &ldquo;3h&rdquo; old is graded at 24h and 7d but not at 1h, and a post shown with only a date is graded at 7d only. Ungraded horizons are shown as &ldquo;Not graded&rdquo;. Every call page shows the error.</p>
+        <p>Calls recorded by an earlier version came from the page&apos;s relative age (&ldquo;2h&rdquo;, &ldquo;Nov 17&rdquo;) and carry a time error. For those, a horizon is graded only if the error is at most a quarter of it, and the others show &ldquo;Not graded&rdquo;.</p>
       </Section>
 
       <Section title="3. Deciding what counts as a call">
@@ -109,10 +106,10 @@ export default function MethodologyPage() {
       <Section title="Limitations">
         <ul className="list-disc space-y-1 pl-5">
           <li>Results are before fees, slippage and funding. A small positive average may not survive trading costs.</li>
-          <li>Coverage is what extension users have viewed. A post nobody viewed with the extension is not recorded, so an author&apos;s record may be a sample of their calls, not all of them.</li>
-          <li>Reports are not signed by CoinMarketCap. Anyone can send one, so the site limits how fast reports are accepted and keeps the first report of each post. Every call links to the original post so it can be checked.</li>
-          <li>An author is identified by their handle from the profile link. A renamed account starts a new record.</li>
-          <li>The Influence Score is CoinMarketCap&apos;s own figure, read from the page when the post was reported.</li>
+          <li>Coverage is the posts people have checked. A post nobody checked is not recorded, so an author&apos;s record is a sample of their calls, chosen by whoever pasted the links, not all of them.</li>
+          <li>Post data comes from CoinMarketCap&apos;s page, not from the person who pasted the link, so it cannot be edited on the way in. Every call links to the original post so it can be checked.</li>
+          <li>An author is identified by their CoinMarketCap handle. A renamed account starts a new record.</li>
+          <li>If CoinMarketCap changes its page format, checking links stops working until this site is updated; existing calls are unaffected.</li>
           <li>The record starts when recording started. Short histories make every rate uncertain; the plausible range shows how uncertain.</li>
           <li>Classifier thresholds are provisional until fitted against a hand-labelled sample.</li>
           <li>A past hit rate does not predict future calls. Nothing here is financial advice.</li>

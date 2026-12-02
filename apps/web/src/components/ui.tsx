@@ -94,7 +94,7 @@ export function ResultChip({ status, result }: { status: "graded" | "missing" | 
 
 /**
  * Relative time with the UTC timestamp on hover. When the time is only known
- * within a window (posts reported by the extension), it says so with "~".
+ * within a window (posts reported from their relative age by an earlier version), it says so with "~".
  */
 export function Time({ date, errorMs = 0 }: { date: Date; errorMs?: number }) {
   const approx = errorMs >= 60_000;

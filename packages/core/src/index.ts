@@ -6,4 +6,4 @@ export * from "./verdict";
 export * from "./classify";
 export * from "./cmc/client";
 export * from "./cmc/schemas";
-export * from "./observations";
+export * from "./cmc/post-page";

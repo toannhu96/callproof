@@ -15,6 +15,6 @@
     "db:seed": "pnpm --filter @tr/db seed",
     "probe": "pnpm --filter @tr/core probe",
     "eval": "pnpm --filter @tr/core eval",
-    "e2e": "WXT_API_BASE=http://localhost:3200 pnpm --filter @tr/extension build && pnpm --filter @tr/web build && pnpm --filter @tr/web e2e"
+    "e2e": "pnpm --filter @tr/web build && pnpm --filter @tr/web e2e"
   }
 }

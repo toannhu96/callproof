@@ -7,7 +7,6 @@ import {
   gradeCall,
   HORIZONS,
   horizonAllowed,
-  parseAge,
   parsePostTime,
   pctChange,
   PRIMARY_HORIZON,
@@ -19,7 +18,7 @@ import {
   type CmcClient,
   type CmcPost,
   type Direction,
-  type Observation,
+  type PagePost,
   type PostForClassification,
 } from "@tr/core";
 import { and, eq, gte, inArray, isNull, lte, sql } from "drizzle-orm";
@@ -202,7 +201,7 @@ export async function recordOnce(
     classify?: ClassifyFn;
     now?: Date;
     maxClassify?: number;
-    /** Poll the Community API for posts. Off for plans without it (Startup); the extension reports posts instead. */
+    /** Poll the Community API for posts. Off for plans without it (Startup); posts then come from checked links. */
     fetchPosts?: boolean;
   },
 ): Promise<RecordStats> {
@@ -343,7 +342,14 @@ export interface GradeStats {
 /** Grade every call whose horizon has closed and that has no outcome yet. */
 export async function gradeOnce(
   db: Db,
-  opts: { now?: Date; recordRun?: boolean; /** When given, missing exit prices are fetched from CMC price history. */ cmc?: (onReceipt: (r: ApiReceipt) => Promise<void>) => CmcClient } = {},
+  opts: {
+    now?: Date;
+    recordRun?: boolean;
+    /** When given, missing exit prices are fetched from CMC price history. */
+    cmc?: (onReceipt: (r: ApiReceipt) => Promise<void>) => CmcClient;
+    /** Grade only these calls (used right after a post link is checked). */
+    callIds?: number[];
+  } = {},
 ): Promise<GradeStats> {
   const now = opts.now ?? new Date();
   const runId = opts.recordRun === false ? null : await startRun(db, "grade", now);
@@ -357,7 +363,7 @@ export async function gradeOnce(
       .from(calls)
       .innerJoin(posts, eq(posts.id, calls.postId))
       .leftJoin(outcomes, and(eq(outcomes.callId, calls.id), eq(outcomes.horizon, horizon.key)))
-      .where(and(isNull(outcomes.callId), lte(calls.postTime, new Date(now.getTime() - horizon.ms))))
+      .where(and(isNull(outcomes.callId), lte(calls.postTime, new Date(now.getTime() - horizon.ms)), opts.callIds ? inArray(calls.id, opts.callIds) : undefined))
       .limit(500);
 
     if (cmc) {
@@ -475,7 +481,7 @@ const PAD_MS = 10 * 60_000;
  * Make sure a stored price exists near each requested (coin, time), fetching
  * CMC 5-minute price history for whatever is missing. Requests are grouped into
  * windows of at most six hours so one call covers many posts. Coins returned
- * by CMC are added to `coins`, which also validates ids reported by the extension.
+ * by CMC are added to `coins`, which also validates the coin ids a post tags.
  */
 export async function ensurePrices(
   db: Db,
@@ -530,115 +536,116 @@ export async function ensurePrices(
   return { calls, points };
 }
 
-/* ------------------------------------------------------ extension reports */
+/* ------------------------------------------------------ posts checked by link */
 
-export interface IngestStats {
-  received: number;
-  accepted: number;
-  duplicates: number;
-  rejected: { postId: string; reason: "unreadable_age" | "unknown_coin" }[];
-  classified: number;
-  callsCreated: number;
+export type CheckStatus = "created" | "existing" | "not_a_call" | "pending_classification" | "unknown_coin" | "no_coin";
+
+export interface CheckResult {
+  status: CheckStatus;
+  postId: string;
+  callId: number | null;
   creditsUsed: number;
 }
 
 /**
- * Store posts the browser extension saw on the Community page.
+ * Record one post read from its CoinMarketCap link, and grade it as far as time allows.
  *
- * First report wins: a known post id is never overwritten, so a later report
- * cannot change its author, tag or time. Post times come from the page's
- * relative age measured against the server clock. Prices around each post
- * come from CMC price history, so the verdict sees the same data it would
- * have seen with a live recorder.
+ * The post comes from CMC's own page, fetched by our server, so its author, coins,
+ * tag and exact time are not user-supplied. A post already stored is returned as
+ * it is: nothing is refetched or changed. Prices around the post (at it, 1h and 24h
+ * before) and at each horizon already passed come from CMC price history, so an old
+ * post is graded at once with the prices a live recorder would have seen.
  */
-export async function ingestObservations(
+export async function ingestPost(
   db: Db,
   input: {
-    observations: (Observation & { influenceScore?: number | null })[];
+    post: PagePost;
     cmc: (onReceipt: (r: ApiReceipt) => Promise<void>) => CmcClient;
     classify?: ClassifyFn;
     now?: Date;
   },
-): Promise<IngestStats> {
+): Promise<CheckResult> {
+  const { post } = input;
   const now = input.now ?? new Date();
+  const result: CheckResult = { status: "created", postId: post.postId, callId: null, creditsUsed: 0 };
+
+  const existing = await findCallState(db, post.postId);
+  if (existing) return { ...result, ...existing };
+  if (post.coinIds.length === 0) return { ...result, status: "no_coin" };
+
   const runId = await startRun(db, "ingest", now);
-  const stats: IngestStats = { received: input.observations.length, accepted: 0, duplicates: 0, rejected: [], classified: 0, callsCreated: 0, creditsUsed: 0 };
   const writeReceipt = receiptWriter(db, runId);
-  const cmc = input.cmc(async (r) => {
-    stats.creditsUsed += r.creditCount ?? 0;
-    await writeReceipt(r);
-  });
+  const cmcFor = (onReceipt: (r: ApiReceipt) => Promise<void>) =>
+    input.cmc(async (r) => {
+      result.creditsUsed += r.creditCount ?? 0;
+      await onReceipt(r);
+    });
+  const cmc = cmcFor(writeReceipt);
 
   try {
-    const unique = [...new Map(input.observations.map((o) => [o.postId, o])).values()];
-    const known = unique.length ? await db.select({ id: posts.id }).from(posts).where(inArray(posts.id, unique.map((o) => o.postId))) : [];
-    const knownIds = new Set(known.map((k) => k.id));
-    stats.duplicates = input.observations.length - unique.length + knownIds.size;
-
-    const fresh = unique.flatMap((o) => {
-      if (knownIds.has(o.postId)) return [];
-      const age = parseAge(o.ageText, now);
-      if (!age) {
-        stats.rejected.push({ postId: o.postId, reason: "unreadable_age" });
-        return [];
-      }
-      return [{ o, age }];
-    });
-
+    const mainCoin = post.coinIds[0]!;
     // Prices at the post and 1h / 24h before it (for the "late call" check), for the coin and for BTC.
-    const wants = fresh.flatMap(({ o, age }) =>
-      [0, HOUR, 24 * HOUR].flatMap((back) => {
-        const at = new Date(age.postTime.getTime() - back);
-        return [{ coinId: o.coinIds[0]!, at }, { coinId: BTC_ID, at }];
-      }),
-    );
+    const wants = [0, HOUR, 24 * HOUR].flatMap((back) => {
+      const at = new Date(post.postTime.getTime() - back);
+      return [{ coinId: mainCoin, at }, { coinId: BTC_ID, at }];
+    });
     await ensurePrices(db, cmc, wants, runId, now);
 
-    const allCoinIds = [...new Set(fresh.flatMap(({ o }) => o.coinIds))];
-    const knownCoins = new Set((allCoinIds.length ? await db.select({ id: coins.id }).from(coins).where(inArray(coins.id, allCoinIds)) : []).map((c) => c.id));
-
-    for (const { o, age } of fresh) {
-      if (!knownCoins.has(o.coinIds[0]!)) {
-        stats.rejected.push({ postId: o.postId, reason: "unknown_coin" });
-        continue;
-      }
-      const [author] = await db
-        .insert(authors)
-        .values({ nickname: o.handle, handle: o.handle, influenceScore: o.influenceScore ?? null })
-        .onConflictDoUpdate({ target: authors.nickname, set: { handle: o.handle, ...(o.influenceScore != null ? { influenceScore: o.influenceScore } : {}) } })
-        .returning({ id: authors.id });
-      const inserted = await db
-        .insert(posts)
-        .values({
-          id: o.postId,
-          authorId: author!.id,
-          text: o.excerpt,
-          postTime: age.postTime,
-          declaredTag: o.declaredTag ?? null,
-          source: "extension",
-          timeErrorMs: age.errorMs,
-          ageText: o.ageText,
-          firstSeenAt: now,
-          firstSeenRunId: runId,
-        })
-        .onConflictDoNothing()
-        .returning({ id: posts.id });
-      if (inserted.length === 0) {
-        stats.duplicates++;
-        continue;
-      }
-      const coinRows = o.coinIds.filter((id) => knownCoins.has(id)).map((coinId, position) => ({ postId: o.postId, coinId, position }));
-      await db.insert(postCoins).values(coinRows).onConflictDoNothing();
-      stats.accepted++;
+    const knownCoins = new Set((await db.select({ id: coins.id }).from(coins).where(inArray(coins.id, post.coinIds))).map((c) => c.id));
+    if (!knownCoins.has(mainCoin)) {
+      await finishRun(db, runId, { ...result, status: "unknown_coin" } as unknown as Record<string, unknown>, undefined, now);
+      return { ...result, status: "unknown_coin" };
     }
 
-    const result = await classifyPending(db, { classify: input.classify, limit: Math.max(stats.accepted, 1) + 10 });
-    stats.classified = result.classified;
-    stats.callsCreated = result.callsCreated;
-    await finishRun(db, runId, stats as unknown as Record<string, unknown>, undefined, now);
-    return stats;
+    const [author] = await db
+      .insert(authors)
+      .values({ nickname: post.handle, handle: post.handle })
+      .onConflictDoUpdate({ target: authors.nickname, set: { handle: post.handle } })
+      .returning({ id: authors.id });
+    const inserted = await db
+      .insert(posts)
+      .values({
+        id: post.postId,
+        authorId: author!.id,
+        text: post.text,
+        postTime: post.postTime,
+        likeCount: post.likes,
+        commentCount: post.comments,
+        declaredTag: post.declaredTag,
+        source: "link",
+        timeErrorMs: 0,
+        firstSeenAt: now,
+        firstSeenRunId: runId,
+      })
+      .onConflictDoNothing()
+      .returning({ id: posts.id });
+    if (inserted.length === 0) {
+      // Someone else checked the same post a moment ago.
+      await finishRun(db, runId, { ...result, status: "existing" } as unknown as Record<string, unknown>, undefined, now);
+      return { ...result, ...((await findCallState(db, post.postId)) ?? { status: "existing" as const }) };
+    }
+    const coinRows = post.coinIds.filter((id) => knownCoins.has(id)).map((coinId, position) => ({ postId: post.postId, coinId, position }));
+    await db.insert(postCoins).values(coinRows).onConflictDoNothing();
+
+    await classifyPending(db, { classify: input.classify, limit: 5 });
+    const state = (await findCallState(db, post.postId)) ?? { status: "pending_classification" as const, callId: null };
+    Object.assign(result, state, { status: state.status === "existing" ? "created" : state.status });
+
+    if (result.callId !== null) {
+      await gradeOnce(db, { now, cmc: (onReceipt) => cmcFor(onReceipt), callIds: [result.callId] });
+    }
+    await finishRun(db, runId, result as unknown as Record<string, unknown>, undefined, now);
+    return result;
   } catch (e) {
-    await finishRun(db, runId, stats as unknown as Record<string, unknown>, e instanceof Error ? e.message : String(e), now);
+    await finishRun(db, runId, result as unknown as Record<string, unknown>, e instanceof Error ? e.message : String(e), now);
     throw e;
   }
+}
+
+/** What we already know about a post: its call, or why it has none. Null if the post is new. */
+async function findCallState(db: Db, postId: string): Promise<{ status: CheckStatus; callId: number | null } | null> {
+  const [row] = await db.select({ classStatus: posts.classStatus, callId: calls.id }).from(posts).leftJoin(calls, eq(calls.postId, posts.id)).where(eq(posts.id, postId)).limit(1);
+  if (!row) return null;
+  if (row.callId !== null) return { status: "existing", callId: row.callId };
+  return { status: row.classStatus === "classified" ? "not_a_call" : "pending_classification", callId: null };
 }

@@ -2,33 +2,12 @@ import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { createCmcClient, horizonAllowed, HORIZONS, observationsRequestSchema, parseAge, quotesHistoricalSchema, quotesLatestSchema } from "../src";
+import { createCmcClient, horizonAllowed, HORIZONS, quotesHistoricalSchema, quotesLatestSchema } from "../src";
 
 const NOW = new Date("2026-12-01T12:00:00.000Z");
 const MIN = 60_000;
 const HOUR = 60 * MIN;
 const ms = (key: string) => HORIZONS.find((h) => h.key === key)!.ms;
-
-describe("parseAge", () => {
-  it("places a relative age in the middle of its rounding window", () => {
-    expect(parseAge("2h", NOW)).toEqual({ postTime: new Date(NOW.getTime() - 2.5 * HOUR), errorMs: 30 * MIN });
-    expect(parseAge("· 15m", NOW)).toEqual({ postTime: new Date(NOW.getTime() - 15.5 * MIN), errorMs: 30_000 });
-    expect(parseAge("3d", NOW)!.errorMs).toBe(12 * HOUR);
-    expect(parseAge("just now", NOW)).toEqual({ postTime: NOW, errorMs: MIN });
-    // Spelled-out units, as the live page showed them on 2026-12-01.
-    expect(parseAge("15 minutes", NOW)).toEqual(parseAge("15m", NOW));
-    expect(parseAge("1 hour", NOW)).toEqual(parseAge("1h", NOW));
-    expect(parseAge("3 days ago", NOW)).toEqual(parseAge("3d", NOW));
-  });
-  it("reads calendar dates, rolling a future month back a year", () => {
-    expect(parseAge("Nov 17", NOW)).toEqual({ postTime: new Date("2026-11-17T12:00:00.000Z"), errorMs: 14 * HOUR });
-    expect(parseAge("Dec 25", NOW)!.postTime.toISOString()).toBe("2025-12-25T12:00:00.000Z");
-    expect(parseAge("Mar 3, 2025", NOW)!.postTime.toISOString()).toBe("2025-03-03T12:00:00.000Z");
-  });
-  it("refuses what it cannot read rather than guessing", () => {
-    for (const bad of ["", "yesterday", "Foo 3", "Nov 40", "2027-01-01", "5 weeks", "2 months"]) expect(parseAge(bad, NOW)).toBeNull();
-  });
-});
 
 describe("horizonAllowed", () => {
   it("grades a horizon only when the time error is at most a quarter of it", () => {
@@ -39,22 +18,6 @@ describe("horizonAllowed", () => {
     expect(horizonAllowed(ms("24h"), date)).toBe(false);
     expect(horizonAllowed(ms("7d"), date)).toBe(true);
     expect(horizonAllowed(ms("1h"), 0)).toBe(true);
-  });
-});
-
-describe("observation validation", () => {
-  const ok = { postId: "381200864", handle: "CryptoAndy_", coinIds: [1], declaredTag: "bullish", ageText: "2h", excerpt: "x", influenceScore: 132.3 };
-  it("accepts a well-formed report", () => {
-    expect(observationsRequestSchema.safeParse({ observations: [ok] }).success).toBe(true);
-  });
-  it("rejects malformed or oversized reports", () => {
-    const bad = (patch: Record<string, unknown>) => observationsRequestSchema.safeParse({ observations: [{ ...ok, ...patch }] }).success;
-    expect(bad({ postId: "abc" })).toBe(false);
-    expect(bad({ handle: "<script>" })).toBe(false);
-    expect(bad({ coinIds: [] })).toBe(false);
-    expect(bad({ declaredTag: "moon" })).toBe(false);
-    expect(bad({ excerpt: "x".repeat(601) })).toBe(false);
-    expect(observationsRequestSchema.safeParse({ observations: Array(51).fill(ok) }).success).toBe(false);
   });
 });
 

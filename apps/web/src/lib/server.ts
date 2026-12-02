@@ -20,25 +20,20 @@ export function isAuthorizedCron(request: Request): boolean {
   return a.length === b.length && timingSafeEqual(a, b);
 }
 
-const ALLOWED_ORIGINS = new Set(["https://coinmarketcap.com", process.env.NEXT_PUBLIC_SITE_URL ?? ""].filter(Boolean));
+const ALLOWED_ORIGINS = new Set([process.env.NEXT_PUBLIC_SITE_URL ?? ""].filter(Boolean));
 
-/** CORS for the public read API: the Community page (where the extension runs) and our own site. */
+/** CORS: the public read API answers any GET; only our own site gets an Allow-Origin header. */
 export function corsHeaders(request: Request): Record<string, string> {
   const origin = request.headers.get("origin") ?? "";
-  const allowed = ALLOWED_ORIGINS.has(origin) || origin.startsWith("chrome-extension://") || origin.startsWith("moz-extension://");
-  // Chrome asks before a public page (coinmarketcap.com) may call a private address,
-  // e.g. this API on localhost during development. Answer only for allowed origins.
-  const privateNetwork = allowed && request.headers.get("access-control-request-private-network") === "true";
   return {
-    ...(allowed ? { "Access-Control-Allow-Origin": origin } : {}),
-    ...(privateNetwork ? { "Access-Control-Allow-Private-Network": "true" } : {}),
+    ...(ALLOWED_ORIGINS.has(origin) ? { "Access-Control-Allow-Origin": origin } : {}),
     "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
     "Access-Control-Allow-Headers": "Content-Type",
     Vary: "Origin",
   };
 }
 
-/** Public, short-lived caching so repeated extension lookups hit the CDN, not the database. */
+/** Public, short-lived caching so repeated reads hit the CDN, not the database. */
 export const PUBLIC_CACHE = "public, s-maxage=60, stale-while-revalidate=300";
 
 export function json(data: unknown, request: Request, init: { status?: number; cache?: string } = {}) {

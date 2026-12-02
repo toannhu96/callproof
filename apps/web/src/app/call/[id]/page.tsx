@@ -55,11 +55,14 @@ export default async function CallPage({ params }: { params: Promise<{ id: strin
         <div className="mt-4 flex flex-wrap items-center gap-2">
           <span className="rounded-md bg-surface-2 px-2 py-0.5 text-xs font-semibold">{c.symbol}</span>
           <DirectionChip direction={c.direction} />
-          <span className="text-sm text-ink-3">{c.directionSource === "declared_tag" ? "Direction from the author's own tag" : "Direction read from the text by the classifier"}</span>
+          <span className="text-sm text-ink-3">{c.directionSource === "declared_tag" ? "Direction from the Bullish/Bearish tag CoinMarketCap shows on the post" : "Direction read from the text by the classifier"}</span>
         </div>
+        {c.post.source === "link" ? (
+          <p className="mt-3 text-sm text-ink-3">Read from the post&apos;s CoinMarketCap page when someone checked its link. Author, coins, tag and time are CoinMarketCap&apos;s own data; the time is exact.</p>
+        ) : null}
         {c.post.source === "extension" ? (
           <p className="mt-3 text-sm text-ink-3">
-            Reported by the Track Record extension from the public Community page, which showed the post as &ldquo;{c.post.ageText}&rdquo; old. The post time is derived from that, so it is accurate to ±{c.post.timeErrorMs >= 3_600_000 ? `${Math.round(c.post.timeErrorMs / 3_600_000)} h` : `${Math.round(c.post.timeErrorMs / 60_000)} min`}; horizons shorter than four times that are not graded.
+            Reported by an earlier version of Track Record from the public Community page, which showed the post as &ldquo;{c.post.ageText}&rdquo; old. The post time is derived from that, so it is accurate to ±{c.post.timeErrorMs >= 3_600_000 ? `${Math.round(c.post.timeErrorMs / 3_600_000)} h` : `${Math.round(c.post.timeErrorMs / 60_000)} min`}; horizons shorter than four times that are not graded.
           </p>
         ) : null}
         {!isDemo ? (

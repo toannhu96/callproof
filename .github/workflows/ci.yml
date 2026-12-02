@@ -26,7 +26,7 @@ jobs:
       - run: pnpm test
       - name: Install Chromium for Playwright
         run: pnpm --filter @tr/web exec playwright install --with-deps chromium
-      - name: End-to-end (real app, stand-in CMC and OpenAI servers, extension in Chromium)
+      - name: End-to-end (real app, stand-in CMC and OpenAI servers, Chromium)
         run: pnpm e2e
       - name: Scan history for secrets
         uses: gitleaks/gitleaks-action@v2

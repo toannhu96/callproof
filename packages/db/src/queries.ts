@@ -47,7 +47,7 @@ export async function getPopularityVsAccuracy(db: Db, horizon: HorizonKey = PRIM
     .from(authorStats)
     .innerJoin(authors, eq(authors.id, authorStats.authorId))
     .where(eq(authorStats.horizon, horizon));
-  // Influence Score (read from the page by the extension) when known; likes otherwise.
+  // Influence Score when known (older rows read it from the page); likes otherwise.
   const byInfluence = rows.some((r) => r.influence !== null);
   const popularity = (r: (typeof rows)[number]) => (byInfluence ? (r.influence ?? 0) : r.totalLikes);
   const withCalls = rows.filter((r) => r.hits + r.misses > 0).sort((x, y) => popularity(y) - popularity(x));
@@ -205,35 +205,6 @@ export async function getCall(db: Db, callId: number) {
   const receipts = receiptFilters.length ? await db.select().from(apiReceipts).where(or(...receiptFilters)).orderBy(apiReceipts.fetchedAt) : [];
 
   return { ...row, call: call!, post: post!, outcomes: allOutcomes, verdictRow: verdict ?? null, receipts };
-}
-
-/** Compact per-author and per-post data for the browser extension. */
-export async function getBadges(db: Db, nicknames: string[], postIds: string[] = []) {
-  const names = [...new Set(nicknames)].slice(0, 100);
-  const authorRows = names.length
-    ? await db
-        .select({ id: authors.id, nickname: authors.nickname, handle: authors.handle, hits: authorStats.hits, misses: authorStats.misses, hitRate: authorStats.hitRate, wilsonLower: authorStats.wilsonLower, meanAlphaPct: authorStats.meanAlphaPct })
-        .from(authors)
-        .leftJoin(authorStats, and(eq(authorStats.authorId, authors.id), eq(authorStats.horizon, PRIMARY_HORIZON)))
-        .where(or(inArray(authors.nickname, names), inArray(authors.handle, names)))
-    : [];
-  const ids = [...new Set(postIds)].slice(0, 200);
-  const verdictRows = ids.length
-    ? await db.select({ postId: calls.postId, callId: calls.id, label: verdicts.label, reasons: verdicts.reasons }).from(calls).innerJoin(verdicts, eq(verdicts.callId, calls.id)).where(inArray(calls.postId, ids))
-    : [];
-  return {
-    authors: authorRows.map((a) => ({
-      id: a.id,
-      nickname: a.handle ?? a.nickname,
-      decided: (a.hits ?? 0) + (a.misses ?? 0),
-      hits: a.hits ?? 0,
-      hitRate: a.hitRate,
-      wilsonLower: a.wilsonLower,
-      meanAlphaPct: a.meanAlphaPct,
-      ranked: (a.hits ?? 0) + (a.misses ?? 0) >= LEADERBOARD.minGradedCalls,
-    })),
-    posts: verdictRows,
-  };
 }
 
 export async function getRecentReceipts(db: Db, limit = 20) {

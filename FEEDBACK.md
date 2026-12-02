@@ -66,8 +66,8 @@ published reference and has not been confirmed against a live response.
     `/v1/community/trending/token` and `/trending/topic` all returned HTTP 403,
     error 1006, "Your API Key subscription plan doesn't support this endpoint."
     These are the endpoints that make CMC's Community data usable, and the
-    hackathon's own tier cannot reach them. We moved post collection into a
-    browser extension that reads the public page. The error names no plan that
+    hackathon's own tier cannot reach them. We now read one public post page
+    per link a user checks (see finding 18). The error names no plan that
     would allow the call.
 
 15. **`/v5/cryptocurrency/ohlcv/historical` is refused on Startup while `/v2/` of the same endpoint works.** (live, 2026-12-01)
@@ -83,8 +83,17 @@ published reference and has not been confirmed against a live response.
 17. **The Community page shows only a relative age.** (live, 2026-12-01)
     Posts show "15 minutes", "2h" or "Nov 30", with no `<time>` element or
     machine-readable timestamp. Anyone grading calls from the page must carry an
-    error of up to ±14 hours. An exact `post_time` on the page, or the posts
-    endpoints on the hackathon tier, would remove this.
+    error of up to ±14 hours. The feed list is the problem: each post's own page
+    (`/community/post/<id>/`) does carry the exact `postTime` in its page data,
+    which is what Track Record now uses.
+
+18. **Post pages expose the post but not a documented direction.** (live, 2026-12-02)
+    The page JSON has a `bullish` field, but it did not match the Bullish/Bearish
+    tag on the post's feed card: posts shown as Bearish had `bullish: true`. The
+    tag matched the sign of `sentiment` instead, in all 6 posts compared
+    (`fixtures/2026-12-02-post-pages/`). Neither field is documented, and the post
+    page itself shows only reader reactions, not the tag. An explicit, documented
+    `tag` on the post object would remove the guesswork.
 
 ## What worked well
 
@@ -94,7 +103,7 @@ published reference and has not been confirmed against a live response.
 - **Index constituents with weights**, keyless, from `/v3/index/cmc20-latest`. (live)
 - **`credit_count` on every response**, which makes a per-request receipt and a credit budget straightforward. (docs)
 - **0-credit Community endpoints.** (docs) Polling them would cost nothing, but see finding 14: Startup cannot call them.
-- **Stable `data-test` hooks on the Community page** (`post-item`, `post-handle`, `post-coin`). (live, 2026-11-24) They are what makes a small, robust extension possible.
+- **Post pages carry the whole post as JSON.** (live, 2026-12-02) `__NEXT_DATA__` on `/community/post/<id>/` has the exact `postTime`, a stable `owner.handle`, coin ids and the text, so one page read replaces an API call that Startup cannot make.
 
 ## Phase 0 probe, 2026-11-26
 

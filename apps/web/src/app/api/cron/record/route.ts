@@ -6,7 +6,7 @@ import { clockOverride, db, isAuthorizedCron } from "@/lib/server";
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
-/** One recorder pass. Called by the scheduler every five minutes. */
+/** One recorder pass. Called by the scheduler once a day (Vercel Hobby limit). */
 export async function GET(request: Request) {
   if (!isAuthorizedCron(request)) return Response.json({ error: "unauthorized" }, { status: 401 });
   const cmc = cmcFactory();
@@ -24,7 +24,7 @@ export async function GET(request: Request) {
   }
 
   const classify = classifier();
-  // The Startup plan has no Community endpoints; posts then come from the extension (POST /api/v1/observations).
+  // The Startup plan has no Community endpoints; posts then come from links people check (POST /api/v1/posts).
   const fetchPosts = process.env.POSTS_SOURCE === "api";
   try {
     const stats = await recordOnce(d, {
@@ -33,7 +33,7 @@ export async function GET(request: Request) {
       fetchPosts,
       now: clockOverride(request),
     });
-    return Response.json({ ok: true, classifier: classify ? "decisions-api" : "declared-tags-only", postsSource: fetchPosts ? "api" : "extension", stats });
+    return Response.json({ ok: true, classifier: classify ? "decisions-api" : "declared-tags-only", postsSource: fetchPosts ? "api" : "links", stats });
   } catch (e) {
     if (isKeyUnusable(e)) {
       const err = e as CmcError;

@@ -72,3 +72,13 @@ export function gradeCall(args: GradeArgs): Outcome {
     result: classifyResult(directionalReturnPct),
   };
 }
+
+/**
+ * A horizon is graded only if the post-time uncertainty is small next to it:
+ * at most a quarter of the horizon. Posts read from a link have an exact time
+ * (error 0), so every horizon applies. Older posts collected from the page's
+ * relative age ("3h", "Nov 17") carry an error and may skip the short horizons.
+ */
+export function horizonAllowed(horizonMs: number, timeErrorMs: number): boolean {
+  return timeErrorMs <= horizonMs / 4;
+}

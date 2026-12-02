@@ -1,7 +1,7 @@
-import { createCmcClient, type ApiReceipt, type Classification } from "@tr/core";
+import { createCmcClient, type ApiReceipt, type Classification, type PagePost } from "@tr/core";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { getBadges, getCall, getDataMode, getFeed, getLatestGradedCallId, ingestObservations, getLeaderboard, getOverview, getVerdictScorecard, gradeOnce, recordOnce, seedDemo, type DbHandle } from "../src";
+import { getCall, getDataMode, getFeed, getLatestGradedCallId, ingestPost, getLeaderboard, getOverview, getVerdictScorecard, gradeOnce, recordOnce, seedDemo, type DbHandle } from "../src";
 import { testDb } from "./test-db";
 import { apiReceipts, calls, outcomes, posts, priceSnapshots, verdicts } from "../src/schema";
 
@@ -149,12 +149,9 @@ describe("recorder and grader", () => {
     expect((await handle.db.select().from(apiReceipts)).length).toBeGreaterThan(5);
   });
 
-  it("serves the feed, overview and extension badges", async () => {
+  it("serves the feed and overview", async () => {
     expect((await getFeed(handle.db)).map((f) => f.postId)).toContain("p1");
     expect(await getOverview(handle.db)).toMatchObject({ posts: 5, calls: 4 });
-    const badges = await getBadges(handle.db, ["alice", "nobody"], ["p1"]);
-    expect(badges.authors.map((a) => a.nickname)).toEqual(["alice"]);
-    expect(badges.posts[0]).toMatchObject({ postId: "p1", label: "NO_RECORD" });
   });
 });
 
@@ -190,7 +187,7 @@ describe("demo seed", () => {
   }, 120_000);
 });
 
-describe("extension observations", () => {
+describe("posts checked from a link", () => {
   const NOW = new Date("2026-12-01T12:00:00.000Z");
   const HOUR_MS = 3_600_000;
   // Deterministic prices: ETH compounds 1% per hour (log-linear, never negative), BTC is flat.
@@ -216,15 +213,17 @@ describe("extension observations", () => {
     return (onReceipt: (r: ApiReceipt) => Promise<void>) => createCmcClient({ apiKey: "test", fetch: fetchStub, onReceipt, backoffMs: 0 });
   }
 
-  const obs = (postId: string, handle: string, ageText: string, declaredTag: "bullish" | "bearish" | null, coinIds = [1027]) => ({
+  const page = (postId: string, handle: string, postTime: Date, declaredTag: "bullish" | "bearish" | null, coinIds = [1027]): PagePost => ({
     postId,
     handle,
-    displayName: handle,
+    nickname: handle,
+    postTime,
+    text: `${handle} on ETH`,
     coinIds,
+    sentiment: declaredTag === "bullish" ? 2 : declaredTag === "bearish" ? -2 : 0,
     declaredTag,
-    ageText,
-    excerpt: `${handle} on ETH`,
-    influenceScore: 120,
+    likes: 5,
+    comments: 1,
   });
 
   let handle: DbHandle;
@@ -233,65 +232,53 @@ describe("extension observations", () => {
   });
   afterAll(() => handle.close());
 
-  it("stores reports, rejects what it cannot place, and prices each post from CMC history", async () => {
+  it("stores a post with its exact time, prices it from CMC history and grades every horizon already passed", async () => {
     const log: string[] = [];
-    const stats = await ingestObservations(handle.db, {
-      cmc: historyCmc(log),
-      now: NOW,
-      observations: [
-        obs("5001", "alice", "2h", "bullish"),
-        obs("5001", "alice", "2h", "bullish"), // same post twice in one batch
-        obs("5002", "bob", "Nov 17", "bearish"),
-        obs("5003", "carol", "sometime", "bullish"),
-        obs("5004", "dave", "1h", "bullish", [999999]),
-        obs("5005", "erin", "3h", null), // no tag and no classifier: stays pending
-      ],
-    });
-    expect(stats).toMatchObject({ received: 6, accepted: 3, callsCreated: 2 }); // alice, bob, erin
-    expect(stats.rejected).toEqual([
-      { postId: "5003", reason: "unreadable_age" },
-      { postId: "5004", reason: "unknown_coin" },
-    ]);
+    // Posted 30 hours before "now": 1h and 24h are due, 7d is not.
+    const postTime = new Date(NOW.getTime() - 30 * HOUR_MS);
+    const result = await ingestPost(handle.db, { post: page("5001", "alice", postTime, "bullish"), cmc: historyCmc(log), now: NOW });
+    expect(result).toMatchObject({ status: "created", postId: "5001" });
+    expect(result.callId).not.toBeNull();
     expect(log.every((p) => p === "/v3/cryptocurrency/quotes/historical")).toBe(true);
 
-    const [alice] = await handle.db.select().from(calls).where(eq(calls.postId, "5001"));
-    // "2h" -> 2.5 h before the report; ETH then was 2000 * e^-0.025.
-    expect(alice!.postTime.toISOString()).toBe("2026-12-01T09:30:00.000Z");
-    expect(alice!.entryPrice).toBeCloseTo(2000 * Math.exp(-0.025), 6);
-    expect(alice!.drift1hPct).toBeCloseTo((Math.exp(0.01) - 1) * 100, 6);
-    const [alicePost] = await handle.db.select().from(posts).where(eq(posts.id, "5001"));
-    expect(alicePost).toMatchObject({ source: "extension", ageText: "2h", timeErrorMs: 30 * 60_000 });
+    const [call] = await handle.db.select().from(calls).where(eq(calls.postId, "5001"));
+    expect(call!.postTime.toISOString()).toBe(postTime.toISOString());
+    expect(call!.entryPrice).toBeCloseTo(priceAt(1027, postTime.getTime()), 6);
+    const [stored] = await handle.db.select().from(posts).where(eq(posts.id, "5001"));
+    expect(stored).toMatchObject({ source: "link", timeErrorMs: 0, likeCount: 5 });
 
-    const detail = (await getCall(handle.db, alice!.id))!;
+    const rows = await handle.db.select().from(outcomes).where(eq(outcomes.callId, call!.id));
+    const by = (h: string) => rows.find((o) => o.horizon === h);
+    // Exact time: the 1h horizon is graded too.
+    expect(by("1h")).toMatchObject({ status: "graded", result: "hit" });
+    expect(by("24h")).toMatchObject({ status: "graded", result: "hit" });
+    expect(by("24h")!.directionalReturnPct).toBeCloseTo((Math.exp(0.24) - 1) * 100, 6);
+    expect(by("7d")).toBeUndefined();
+
+    const detail = (await getCall(handle.db, call!.id))!;
     expect(detail.receipts.map((r) => r.endpoint)).toContain("/v3/cryptocurrency/quotes/historical");
   });
 
-  it("first report wins: a later report cannot change a post", async () => {
-    const stats = await ingestObservations(handle.db, { cmc: historyCmc([]), now: new Date(NOW.getTime() + HOUR_MS), observations: [obs("5001", "mallory", "5m", "bearish")] });
-    expect(stats).toMatchObject({ accepted: 0, duplicates: 1, callsCreated: 0 });
+  it("returns a post already checked as it is, without fetching anything", async () => {
+    const log: string[] = [];
+    const again = await ingestPost(handle.db, { post: page("5001", "mallory", new Date(NOW.getTime() - HOUR_MS), "bearish"), cmc: historyCmc(log), now: NOW });
+    expect(again).toMatchObject({ status: "existing", creditsUsed: 0 });
+    expect(log).toEqual([]);
     const [c] = await handle.db.select().from(calls).where(eq(calls.postId, "5001"));
-    expect(c).toMatchObject({ direction: "bullish", postTime: new Date("2026-12-01T09:30:00.000Z") });
+    expect(c).toMatchObject({ direction: "bullish" });
   });
 
-  it("grades from CMC history and skips horizons the time error makes meaningless", async () => {
-    const graded = await gradeOnce(handle.db, { now: new Date(NOW.getTime() + 30 * HOUR_MS), cmc: historyCmc([]) });
+  it("explains posts it cannot grade", async () => {
+    const t = new Date(NOW.getTime() - 2 * HOUR_MS);
+    expect((await ingestPost(handle.db, { post: page("5002", "bob", t, "bullish", [999999]), cmc: historyCmc([]), now: NOW })).status).toBe("unknown_coin");
+    expect((await ingestPost(handle.db, { post: page("5003", "carol", t, "bullish", []), cmc: historyCmc([]), now: NOW })).status).toBe("no_coin");
+    // No tag and no classifier: kept, waiting to be read.
+    expect((await ingestPost(handle.db, { post: page("5004", "dave", t, null), cmc: historyCmc([]), now: NOW })).status).toBe("pending_classification");
+  });
+
+  it("grades later horizons on the scheduled run", async () => {
+    await gradeOnce(handle.db, { now: new Date(NOW.getTime() + 7 * 24 * HOUR_MS), cmc: historyCmc([]) });
     const rows = await handle.db.select({ postId: calls.postId, o: outcomes }).from(outcomes).innerJoin(calls, eq(calls.id, outcomes.callId));
-    const by = (postId: string, h: string) => rows.find((r) => r.postId === postId && r.o.horizon === h)?.o;
-
-    // alice: "2h" (±30 min) -> no 1h grade; 24h graded against flat BTC.
-    expect(by("5001", "1h")).toMatchObject({ status: "skipped" });
-    expect(by("5001", "24h")).toMatchObject({ status: "graded", result: "hit" });
-    expect(by("5001", "24h")!.directionalReturnPct).toBeCloseTo((Math.exp(0.24) - 1) * 100, 6);
-    // bob: "Nov 17" (±14 h) -> only the 7d horizon may be graded.
-    expect(by("5002", "1h")).toMatchObject({ status: "skipped" });
-    expect(by("5002", "24h")).toMatchObject({ status: "skipped" });
-    expect(by("5002", "7d")).toMatchObject({ status: "graded", result: "miss" }); // bearish while ETH rose
-    expect(graded.skipped).toBe(3);
-  });
-
-  it("serves badges by the handle the page shows", async () => {
-    const badges = await getBadges(handle.db, ["alice", "bob"], ["5001"]);
-    expect(badges.authors.map((a) => a.nickname).sort()).toEqual(["alice", "bob"]);
-    expect(badges.posts[0]).toMatchObject({ postId: "5001" });
+    expect(rows.find((r) => r.postId === "5001" && r.o.horizon === "7d")?.o).toMatchObject({ status: "graded", result: "hit" });
   });
 });

@@ -83,7 +83,6 @@ await check("getVerdictScorecard", () => q.getVerdictScorecard(db).then(() => un
 await check("getAuthor", () => q.getAuthor(db, "nobody").then(() => undefined));
 await check("getAuthorCalls", () => q.getAuthorCalls(db, 1, 5).then(() => undefined));
 await check("getCall", () => q.getCall(db, 1).then(() => undefined));
-await check("getBadges", () => q.getBadges(db, ["nobody"], ["1"]).then(() => undefined));
 await check("getRecentReceipts", () => q.getRecentReceipts(db, 5).then(() => undefined));
 await check("getCreditsUsedSince", () => q.getCreditsUsedSince(db, new Date(Date.now() - 86_400_000)));
 await check("getLatestGradedCallId", () => q.getLatestGradedCallId(db));

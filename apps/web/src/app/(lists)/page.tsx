@@ -2,6 +2,7 @@ import Link from "next/link";
 import { PRIMARY_HORIZON } from "@tr/core";
 import { getFeed, getOverview, getPopularityVsAccuracy, getVerdictScorecard } from "@tr/db";
 import { CallCard } from "@/components/call-card";
+import { CheckPost } from "@/components/check-post";
 import { Card, EmptyState, PageHeader, Stat, TextLink, VerdictChip } from "@/components/ui";
 import { compact, pct, signedPct } from "@/lib/format";
 import { db } from "@/lib/server";
@@ -27,8 +28,12 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
     <>
       <PageHeader
         title="Who on CMC Community is actually right?"
-        lead="Bullish and Bearish calls from CoinMarketCap Community, graded against CoinMarketCap price history 24 hours later. The Influence Score measures reach. This measures accuracy."
+        lead="Bullish and Bearish calls from CoinMarketCap Community, graded against CoinMarketCap price history. Likes measure reach. This measures accuracy."
       />
+
+      <section aria-label="Check a call" className="mb-6">
+        <CheckPost />
+      </section>
 
       <section aria-label="Headline finding" className="mb-6">
         <Card className="p-5">
@@ -135,7 +140,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
             {verdict ? (
               <p>Follow and Fade verdicts only appear once an author has at least 10 graded calls.</p>
             ) : (
-              <p>The recorder checks CoinMarketCap Community every five minutes. New calls appear here as soon as they are found.</p>
+              <p>Paste a CoinMarketCap Community post link above. Each post checked appears here with its grades.</p>
             )}
           </EmptyState>
         ) : (

@@ -1,10 +1,10 @@
 /**
- * Stand-in for pro-api.coinmarketcap.com and api.openai.com, for end-to-end tests.
+ * Stand-in for pro-api.coinmarketcap.com, coinmarketcap.com post pages and
+ * api.openai.com, for end-to-end tests.
  *
- * Responses follow the shapes in the published references and the live responses
- * saved in /fixtures. The Community post shape is still from the docs: it has not
- * been confirmed live (the team's key was refused). The test controls prices,
- * posts and key state through POST /__control.
+ * Responses follow the live responses saved in /fixtures: API shapes from
+ * 2026-12-01 and Community post pages from 2026-12-02 (the `__NEXT_DATA__` JSON).
+ * The test controls prices, post pages and key state through POST /__control.
  */
 import { createServer } from "node:http";
 
@@ -20,6 +20,8 @@ let state = {
   prices: { 1: 60000, 1027: 2000 },
   history: { t0: Date.parse("2026-11-20T12:00:00.000Z"), coins: { 1: { base: 60000, perHour: 0 }, 1027: { base: 2000, perHour: 0 } } },
   posts: {},
+  /** Community post pages by id: { handle, nickname, postTime (ms), sentiment, coins: [{ id, symbol }], text }. */
+  pages: {},
   calls: [],
 };
 const historicalPrice = (id, t) => {
@@ -50,6 +52,25 @@ function decide(body) {
   };
 }
 
+/** A post page shaped like the live one: the post sits in __NEXT_DATA__, coins in reading order in originalContent. */
+function postPage(id, p) {
+  const post = {
+    gravityId: id,
+    owner: { nickname: p.nickname ?? p.handle, handle: p.handle },
+    textContent: p.text,
+    originalContent: JSON.stringify([[{ type: "text", content: p.text }], p.coins.map((c) => ({ type: "token", content: { id: c.id, symbol: c.symbol } }))]),
+    postTime: String(p.postTime),
+    sentiment: String(p.sentiment ?? 0),
+    likeCount: "12",
+    commentCount: "3",
+    // The API lists coins in another order than the text; the main coin comes from the text.
+    currencies: [...p.coins].reverse().map((c) => ({ id: c.id, symbol: c.symbol, slug: c.symbol.toLowerCase(), assetType: "crypto" })),
+    bullish: true, // present on live pages but unrelated to the tag; must be ignored
+  };
+  const data = { props: { pageProps: { dehydratedState: { queries: [{ state: { data: [post] } }] } } }, page: "/community/post/[id]" };
+  return `<!DOCTYPE html><html><body><div id="__next"></div><script id="__NEXT_DATA__" type="application/json">${JSON.stringify(data)}</script></body></html>`;
+}
+
 function send(res, status, body) {
   res.writeHead(status, { "Content-Type": "application/json" });
   res.end(JSON.stringify(body));
@@ -64,6 +85,12 @@ createServer(async (req, res) => {
   if (url.pathname === "/__control") {
     if (req.method === "POST") state = { ...state, ...JSON.parse(raw || "{}") };
     return send(res, 200, { ...state, calls: state.calls.length });
+  }
+  const pageMatch = /^\/community\/post\/(\d+)\/$/.exec(url.pathname);
+  if (pageMatch) {
+    const p = state.pages[pageMatch[1]];
+    res.writeHead(p ? 200 : 404, { "Content-Type": "text/html; charset=utf-8" });
+    return res.end(p ? postPage(pageMatch[1], p) : "<html><body>Not found</body></html>");
   }
   if (url.pathname === "/v1/decisions") {
     if (!String(req.headers.authorization ?? "").startsWith("Bearer ")) return send(res, 401, { error: "no key" });
