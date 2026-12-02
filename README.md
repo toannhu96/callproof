@@ -1,10 +1,14 @@
-# Track Record
+<p><img src="docs/logo.svg" alt="CallProof: proof for every crypto call" width="300"></p>
+
+# CallProof
+
+**Proof for every crypto call.**
 
 **Who on CoinMarketCap Community is actually right?**
 
 CMC Community shows every post with a Bullish/Bearish tag, a tagged coin and the
 author's Influence Score. It never shows whether the author's earlier calls were
-right. Track Record records each call, grades it against CoinMarketCap prices,
+right. CallProof records each call, grades it against CoinMarketCap prices,
 and keeps a public record per author.
 
 Entry for *Build with CMC: API Hackathon, Round 2*.
@@ -31,7 +35,7 @@ never a grade. Re-checking a link grades any horizon that has come due since.
 
 The look follows CoinMarketCap's design system (Inter, its blue, green and red, its
 table and card styles, light and night themes), with values read from its live
-stylesheet. Track Record keeps its own name and mark, and is not affiliated with
+stylesheet. CallProof keeps its own name and mark, and is not affiliated with
 CoinMarketCap.
 
 The web app has the paste-a-link box, a live feed, a leaderboard, author pages, a

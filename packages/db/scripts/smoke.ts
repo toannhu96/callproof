@@ -1,5 +1,5 @@
 /**
- * Check that the database in DATABASE_URL supports everything Track Record uses.
+ * Check that the database in DATABASE_URL supports everything CallProof uses.
  *
  *   DATABASE_URL=... pnpm --filter @tr/db smoke
  *

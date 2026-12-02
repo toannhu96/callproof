@@ -60,7 +60,7 @@ export async function fetchPostPage(postId: string, opts: { fetchImpl?: typeof f
   let res: Response;
   try {
     res = await fetchImpl(postUrl(postId, opts.base), {
-      headers: { "User-Agent": "Mozilla/5.0 (compatible; TrackRecord/1.0; +https://track-record-lyart.vercel.app/methodology)", Accept: "text/html" },
+      headers: { "User-Agent": "Mozilla/5.0 (compatible; CallProof/1.0; +https://track-record-lyart.vercel.app/methodology)", Accept: "text/html" },
       redirect: "follow",
       signal: AbortSignal.timeout(opts.timeoutMs ?? 10_000),
     });

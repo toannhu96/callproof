@@ -1,6 +1,6 @@
 # API feedback for the CoinMarketCap team
 
-Dated findings from building Track Record. Each says how it was observed:
+Dated findings from building CallProof. Each says how it was observed:
 **live** means a real request was made; **docs** means it comes from reading the
 published reference and has not been confirmed against a live response.
 
@@ -85,7 +85,7 @@ published reference and has not been confirmed against a live response.
     machine-readable timestamp. Anyone grading calls from the page must carry an
     error of up to ±14 hours. The feed list is the problem: each post's own page
     (`/community/post/<id>/`) does carry the exact `postTime` in its page data,
-    which is what Track Record now uses.
+    which is what CallProof now uses.
 
 18. **Post pages expose the post but not a documented direction.** (live, 2026-12-02)
     The page JSON has a `bullish` field, but it did not match the Bullish/Bearish

@@ -13,7 +13,7 @@ const inter = Inter({ subsets: ["latin"], display: "swap", variable: "--font-int
 
 export const metadata: Metadata = {
   metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000"),
-  title: { default: "Track Record — who on CMC Community is actually right", template: "%s · Track Record" },
+  title: { default: "CallProof — proof for every crypto call", template: "%s · CallProof" },
   description: "Paste a CoinMarketCap Community post link and see whether the call was right: graded against CoinMarketCap prices, with hit rates per author and the API call behind every number.",
 };
 
@@ -94,12 +94,16 @@ export default function RootLayout({ children }: { children: ReactNode }) {
         <header className="border-b border-border bg-bg">
           {/* One nav for every width: beside the logo on wide screens, a scrollable second row on narrow ones. */}
           <div className="mx-auto flex min-h-16 max-w-6xl flex-wrap items-center gap-x-6 gap-y-1 px-4 py-2">
-            <Link href="/" className="flex items-center gap-2 text-lg font-bold tracking-tight">
-              <svg viewBox="0 0 24 24" className="size-7 text-brand" fill="none" stroke="currentColor" strokeWidth={2.6} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                <path d="M4 18l5-6 4 3 7-9" />
-                <path d="M4 21h16" />
+            <Link href="/" className="flex items-center gap-2 text-lg font-bold tracking-tight" aria-label="CallProof: proof for every crypto call">
+              {/* The mark: a call (speech bubble) with its proof (check). */}
+              <svg viewBox="0 0 32 32" className="size-7" aria-hidden="true">
+                <path className="fill-brand" d="M7 3h18a5 5 0 0 1 5 5v12a5 5 0 0 1-5 5H15.4l-6.3 4.7a1 1 0 0 1-1.6-.8V25H7a5 5 0 0 1-5-5V8a5 5 0 0 1 5-5z" />
+                <path d="M9.6 14.4l4.3 4.3 8.6-9" fill="none" stroke="#fff" strokeWidth={3.2} strokeLinecap="round" strokeLinejoin="round" />
               </svg>
-              Track Record
+              <span>
+                CallProof
+                <span className="ml-2 hidden text-xs font-medium tracking-normal text-ink-3 lg:inline">Proof for every crypto call</span>
+              </span>
             </Link>
             <nav aria-label="Main" className="order-last -mx-2 flex w-[calc(100%+1rem)] items-center gap-1 overflow-x-auto sm:order-none sm:mx-0 sm:mr-auto sm:w-auto">
               {NAV.map((item) => (
@@ -125,7 +129,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
               </a>
               . Built for the Build with CMC API Hackathon.
             </p>
-            <p>Track Record is an independent project. It is not affiliated with or endorsed by CoinMarketCap.</p>
+            <p>CallProof is an independent project. It is not affiliated with or endorsed by CoinMarketCap.</p>
             <p>Not financial advice. A past hit rate does not predict future calls.</p>
           </div>
         </footer>

@@ -41,7 +41,7 @@ export function CheckPost() {
         setMessage({ tone: "info", text: EXPLAIN[data.status] ?? "Saved." });
       }
     } catch {
-      setMessage({ tone: "error", text: "Could not reach Track Record. Check your connection and try again." });
+      setMessage({ tone: "error", text: "Could not reach CallProof. Check your connection and try again." });
     }
     setBusy(false);
   }

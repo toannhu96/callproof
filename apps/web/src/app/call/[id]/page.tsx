@@ -68,7 +68,7 @@ export default async function CallPage({ params }: { params: Promise<{ id: strin
         ) : null}
         {c.post.source === "extension" ? (
           <p className="mt-3 text-sm text-ink-3">
-            Reported by an earlier version of Track Record from the public Community page, which showed the post as &ldquo;{c.post.ageText}&rdquo; old. The post time is derived from that, so it is accurate to ±{c.post.timeErrorMs >= 3_600_000 ? `${Math.round(c.post.timeErrorMs / 3_600_000)} h` : `${Math.round(c.post.timeErrorMs / 60_000)} min`}; horizons shorter than four times that are not graded.
+            Reported by an earlier version of CallProof from the public Community page, which showed the post as &ldquo;{c.post.ageText}&rdquo; old. The post time is derived from that, so it is accurate to ±{c.post.timeErrorMs >= 3_600_000 ? `${Math.round(c.post.timeErrorMs / 3_600_000)} h` : `${Math.round(c.post.timeErrorMs / 60_000)} min`}; horizons shorter than four times that are not graded.
           </p>
         ) : null}
         {!isDemo ? (
