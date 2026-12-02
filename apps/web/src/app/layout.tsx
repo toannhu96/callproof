@@ -95,10 +95,10 @@ export default function RootLayout({ children }: { children: ReactNode }) {
           {/* One nav for every width: beside the logo on wide screens, a scrollable second row on narrow ones. */}
           <div className="mx-auto flex min-h-16 max-w-6xl flex-wrap items-center gap-x-6 gap-y-1 px-4 py-2">
             <Link href="/" className="flex items-center gap-2 text-lg font-bold tracking-tight" aria-label="CallProof: proof for every crypto call">
-              {/* The mark: a call (speech bubble) with its proof (check). */}
-              <svg viewBox="0 0 32 32" className="size-7" aria-hidden="true">
-                <path className="fill-brand" d="M7 3h18a5 5 0 0 1 5 5v12a5 5 0 0 1-5 5H15.4l-6.3 4.7a1 1 0 0 1-1.6-.8V25H7a5 5 0 0 1-5-5V8a5 5 0 0 1 5-5z" />
-                <path d="M9.6 14.4l4.3 4.3 8.6-9" fill="none" stroke="#fff" strokeWidth={3.2} strokeLinecap="round" strokeLinejoin="round" />
+              {/* The mark: a "C" ring for the call, with a check breaking out of it for the proof. */}
+              <svg viewBox="0 0 32 32" className="size-7" fill="none" strokeWidth={3.6} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path className="stroke-brand" d="M26.2 9.2A12 12 0 1 0 28 16" />
+                <path className="stroke-good-vivid" d="M10.5 15.5l4.6 4.8L28.5 5.5" />
               </svg>
               <span>
                 CallProof

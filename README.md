@@ -13,7 +13,7 @@ and keeps a public record per author.
 
 Entry for *Build with CMC: API Hackathon, Round 2*.
 
-> **Status: live at https://track-record-lyart.vercel.app** (Vercel + TiDB Cloud
+> **Status: live at https://callproof-cmc.vercel.app** (Vercel + TiDB Cloud
 > Postgres, CoinMarketCap Startup key). CoinMarketCap's Startup plan refuses every
 > Community endpoint (HTTP 403, error 1006), so posts come from links people paste:
 > the server reads that one public post page and prices it from the API.
