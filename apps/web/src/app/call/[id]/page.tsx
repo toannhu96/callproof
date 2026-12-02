@@ -193,7 +193,9 @@ export default async function CallPage({ params }: { params: Promise<{ id: strin
               <span className="inline-flex items-center gap-1">
                 so far for this call: <Change value={sincePostForCall} />
               </span>
-              <span className="text-xs text-ink-3">as of {utc(now.at)}, refreshed at most every 5 minutes</span>
+              <span className="text-xs text-ink-3">
+                from <code className="font-mono">/v3/cryptocurrency/quotes/latest</code>, as of {utc(now.at)}, refreshed at most every 5 minutes
+              </span>
             </p>
           ) : null}
           <p className="mt-3 text-sm text-ink-3">"Result" is the coin's move in the direction of the call; within ±{GRADING.flatBandPct}% it counts as flat, neither hit nor miss. "vs BTC" subtracts the same stance on Bitcoin over the same window.</p>

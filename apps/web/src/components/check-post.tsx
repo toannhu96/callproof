@@ -36,6 +36,9 @@ export function CheckPost() {
       } else if (data.callId !== null) {
         setMessage({ tone: "info", text: "Done. Opening the call…" });
         router.push(`/call/${data.callId}`);
+        // The figures in the shared header (posts checked, calls, authors) live in the layout,
+        // which client navigation does not re-render; refresh so they include this check.
+        router.refresh();
         return;
       } else {
         setMessage({ tone: "info", text: EXPLAIN[data.status] ?? "Saved." });
