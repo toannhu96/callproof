@@ -47,5 +47,12 @@ export const MIGRATIONS: { name: string; statements: string[] }[] = [
       "ALTER TABLE \"posts\" ADD COLUMN \"age_text\" text;",
       "ALTER TABLE \"authors\" ADD CONSTRAINT \"authors_handle_unique\" UNIQUE(\"handle\");"
     ]
+  },
+  {
+    "name": "0002_eminent_justice",
+    "statements": [
+      "ALTER TABLE \"authors\" ADD COLUMN \"display_name\" text;",
+      "ALTER TABLE \"authors\" ADD COLUMN \"followers\" integer;"
+    ]
   }
 ];

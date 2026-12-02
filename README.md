@@ -25,6 +25,15 @@ Entry for *Build with CMC: API Hackathon, Round 2*.
 6. **Issues a verdict** on each new call (Follow, Skip, Fade) from fixed rules over the author's record, and publishes how those verdicts turned out.
 7. **Shows its work**: every number links to the CoinMarketCap request behind it, with a `curl` line and a response hash.
 
+Call pages and feed cards also show the coin's **price now** (CoinMarketCap latest
+quote, cached five minutes per coin) with the move since the post. It is context,
+never a grade. Re-checking a link grades any horizon that has come due since.
+
+The look follows CoinMarketCap's design system (Inter, its blue, green and red, its
+table and card styles, light and night themes), with values read from its live
+stylesheet. Track Record keeps its own name and mark, and is not affiliated with
+CoinMarketCap.
+
 The web app has the paste-a-link box, a live feed, a leaderboard, author pages, a
 receipt page per call, and `/judge`, a no-login walkthrough.
 
@@ -36,7 +45,7 @@ verdict is never chosen by a model.
 | Endpoint | Used for |
 |---|---|
 | `GET /v3/cryptocurrency/quotes/historical` | Entry, exit and "before the post" prices at 5-minute resolution, several coins per call (1 credit) |
-| `GET /v3/cryptocurrency/quotes/latest` | One batched price snapshot per recorder pass |
+| `GET /v3/cryptocurrency/quotes/latest` | "Price now" on call pages (cached 5 minutes per coin) and one snapshot per recorder pass |
 | `GET /v3/cryptocurrency/listings/latest` | Top coins by market cap to track |
 | `GET /v1/cryptocurrency/trending/latest` | Trending coins to track |
 | `GET /v1/key/info` | Plan and credit limits (probe and health) |

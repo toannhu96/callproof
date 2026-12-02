@@ -15,6 +15,35 @@ const paths = {
   external: "M14 5h5v5m0-5l-8 8M10 7H6a1 1 0 00-1 1v10a1 1 0 001 1h10a1 1 0 001-1v-4",
 } as const;
 
+/** The filled triangle CoinMarketCap puts before every change. */
+export function Caret({ up, className = "size-2.5" }: { up: boolean; className?: string }) {
+  return (
+    <svg viewBox="0 0 10 10" className={className} fill="currentColor" aria-hidden="true">
+      <path d={up ? "M5 1.5l4.2 6.5H.8z" : "M5 8.5L.8 2h8.4z"} />
+    </svg>
+  );
+}
+
+/**
+ * A percentage change the way CoinMarketCap shows one: caret and colour, green up,
+ * red down. The sign is kept in the text for screen readers and for copying.
+ */
+export function Change({ value, digits = 1, suffix }: { value: number | null | undefined; digits?: number; suffix?: string }) {
+  if (value === null || value === undefined || !Number.isFinite(value)) return <span className="text-ink-3">–</span>;
+  const rounded = Number(value.toFixed(digits));
+  if (rounded === 0) return <span className="num text-ink-2">0.{"0".repeat(digits)}%{suffix ? ` ${suffix}` : ""}</span>;
+  const up = rounded > 0;
+  return (
+    <span className={`num inline-flex items-center gap-1 font-semibold whitespace-nowrap ${up ? "text-good" : "text-bad"}`}>
+      <Caret up={up} />
+      <span>
+        <span className="sr-only">{up ? "+" : "−"}</span>
+        {Math.abs(rounded).toFixed(digits)}%{suffix ? ` ${suffix}` : ""}
+      </span>
+    </span>
+  );
+}
+
 export function Icon({ name, className = "size-3.5" }: { name: keyof typeof paths; className?: string }) {
   return (
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden="true">
@@ -23,17 +52,17 @@ export function Icon({ name, className = "size-3.5" }: { name: keyof typeof path
   );
 }
 
-const chip = "inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-semibold whitespace-nowrap";
+const chip = "inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-xs font-semibold whitespace-nowrap";
 
 /** Direction is always icon + word, never colour alone. */
 export function DirectionChip({ direction }: { direction: "bullish" | "bearish" }) {
   return direction === "bullish" ? (
     <span className={`${chip} bg-good-soft text-good`}>
-      <Icon name="up" /> Bullish
+      <Caret up /> Bullish
     </span>
   ) : (
     <span className={`${chip} bg-bad-soft text-bad`}>
-      <Icon name="down" /> Bearish
+      <Caret up={false} /> Bearish
     </span>
   );
 }
@@ -107,8 +136,12 @@ export function Time({ date, errorMs = 0 }: { date: Date; errorMs?: number }) {
   );
 }
 
-export function Avatar({ name, size = 36 }: { name: string; size?: number }) {
-  // Initial-based avatar: no third-party image request, so no tracking and no layout shift.
+export function Avatar({ name, src, size = 36 }: { name: string; src?: string | null; size?: number }) {
+  // CoinMarketCap's own avatar when the post page gave one; otherwise an initial, so nothing is requested.
+  if (src && /^https:\/\/s[23]\.coinmarketcap\.com\//.test(src)) {
+    // eslint-disable-next-line @next/next/no-img-element
+    return <img src={src} alt="" width={size} height={size} loading="lazy" decoding="async" referrerPolicy="no-referrer" className="shrink-0 rounded-full bg-surface-2 object-cover" style={{ width: size, height: size }} />;
+  }
   const hue = [...name].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 360, 7);
   return (
     <span
@@ -121,19 +154,54 @@ export function Avatar({ name, size = 36 }: { name: string; size?: number }) {
   );
 }
 
-export function Card({ children, className = "" }: { children: ReactNode; className?: string }) {
-  return <div className={`rounded-xl border border-border bg-surface ${className}`}>{children}</div>;
-}
-
-export function Stat({ label, value, sub }: { label: string; value: ReactNode; sub?: ReactNode }) {
+/** A coin as CoinMarketCap lists it: its icon from CMC's image host, then the symbol. */
+export function CoinTag({ id, symbol, size = 18 }: { id?: number | null; symbol: string; size?: number }) {
   return (
-    <Card className="p-4">
-      <div className="text-xs font-medium tracking-wide text-ink-3 uppercase">{label}</div>
-      <div className="num mt-1 text-2xl font-semibold">{value}</div>
-      {sub ? <div className="mt-0.5 text-sm text-ink-2">{sub}</div> : null}
-    </Card>
+    <span className="inline-flex items-center gap-1.5 text-sm font-semibold whitespace-nowrap">
+      {id ? (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img src={`https://s2.coinmarketcap.com/static/img/coins/64x64/${id}.png`} alt="" width={size} height={size} loading="lazy" decoding="async" referrerPolicy="no-referrer" className="rounded-full" style={{ width: size, height: size }} />
+      ) : null}
+      {symbol}
+    </span>
   );
 }
+
+export function Card({ children, className = "" }: { children: ReactNode; className?: string }) {
+  return <div className={`rounded-2xl border border-border bg-surface shadow-card ${className}`}>{children}</div>;
+}
+
+/** A figure tile, like the Market Cap and Volume tiles on CoinMarketCap's home page. */
+export function Stat({ label, value, sub }: { label: string; value: ReactNode; sub?: ReactNode }) {
+  return (
+    <div className="rounded-xl border border-border bg-surface-2 p-4">
+      <div className="text-[13px] font-medium text-ink-2">{label}</div>
+      <div className="num mt-1 text-xl font-bold">{value}</div>
+      {sub ? <div className="mt-0.5 text-xs text-ink-3">{sub}</div> : null}
+    </div>
+  );
+}
+
+/** Pill tabs, like CoinMarketCap's network and filter buttons. */
+export function Pills({ label, items }: { label: string; items: { href: string; label: string; active: boolean }[] }) {
+  return (
+    <nav aria-label={label} className="flex flex-wrap gap-1.5">
+      {items.map((item) => (
+        <Link
+          key={item.href}
+          href={item.href}
+          aria-current={item.active ? "page" : undefined}
+          className={`rounded-lg px-3 py-1.5 text-xs font-semibold ${item.active ? "bg-accent-soft text-accent-strong" : "text-ink-2 hover:bg-neutral-soft hover:text-ink"}`}
+        >
+          {item.label}
+        </Link>
+      ))}
+    </nav>
+  );
+}
+
+export const buttonPrimary = "inline-flex h-10 items-center justify-center rounded-lg bg-brand px-6 text-sm font-semibold text-white hover:bg-brand-hover disabled:opacity-60";
+export const buttonSecondary = "inline-flex h-10 items-center justify-center rounded-lg bg-neutral-soft px-4 text-sm font-semibold text-ink hover:bg-border-strong";
 
 /** A hit rate with its sample size always attached; thin samples are visibly muted. */
 export function HitRate({ hits, decided, minForConfidence = 10 }: { hits: number; decided: number; minForConfidence?: number }) {
@@ -152,7 +220,7 @@ export function HitRate({ hits, decided, minForConfidence = 10 }: { hits: number
 export function EmptyState({ title, children }: { title: string; children: ReactNode }) {
   return (
     <Card className="p-8 text-center">
-      <h2 className="text-base font-semibold">{title}</h2>
+      <h2 className="text-base font-bold">{title}</h2>
       <div className="mx-auto mt-2 max-w-prose text-sm text-ink-2">{children}</div>
     </Card>
   );
@@ -161,14 +229,14 @@ export function EmptyState({ title, children }: { title: string; children: React
 export function PageHeader({ title, lead }: { title: string; lead?: ReactNode }) {
   return (
     <header className="mb-6">
-      <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">{title}</h1>
-      {lead ? <p className="mt-2 max-w-prose text-ink-2">{lead}</p> : null}
+      <h1 className="text-[25px] leading-tight font-bold">{title}</h1>
+      {lead ? <p className="mt-2 max-w-prose text-sm text-ink-2">{lead}</p> : null}
     </header>
   );
 }
 
 export function TextLink({ href, children, external }: { href: string; children: ReactNode; external?: boolean }) {
-  const cls = "font-medium text-accent underline decoration-1 underline-offset-2 hover:decoration-2";
+  const cls = "font-semibold text-accent hover:underline";
   return external ? (
     <a href={href} target="_blank" rel="noopener noreferrer" className={`${cls} inline-flex items-center gap-1`}>
       {children}

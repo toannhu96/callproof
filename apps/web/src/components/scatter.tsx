@@ -121,7 +121,7 @@ export function PopularityScatter({ points, measure = "Total likes on the author
           </svg>
           Too few calls to rank
         </span>
-        <Link href="#leaderboard-table" className="ml-auto text-accent underline underline-offset-2">
+        <Link href="#leaderboard-table" className="ml-auto font-semibold text-accent hover:underline">
           View as table
         </Link>
       </figcaption>

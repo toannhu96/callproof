@@ -46,7 +46,8 @@ describe("parsePostRef", () => {
 describe("parsePostPage (live pages, 2026-12-02)", () => {
   it("reads the sample post: exact time, author, bearish, BTC as main coin", () => {
     const post = parsePostPage(page("381218535"), "381218535");
-    expect(post).toMatchObject({ postId: "381218535", handle: "Zarrar_404", nickname: "Zarrar_X", sentiment: -4, declaredTag: "bearish", likes: 44, comments: 0 });
+    expect(post).toMatchObject({ postId: "381218535", handle: "Zarrar_404", nickname: "Zarrar_X", sentiment: -4, declaredTag: "bearish", likes: 44, comments: 0, followers: 2885 });
+    expect(post.avatarUrl).toMatch(/^https:\/\/s3\.coinmarketcap\.com\//);
     expect(post.postTime.toISOString()).toBe("2026-12-02T06:51:09.184Z");
     // `currencies` lists ELIZAOS first; the text tags BTC first, and BTC is what the post is about.
     expect(post.coinIds).toEqual([1, 38888]);

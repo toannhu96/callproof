@@ -1,9 +1,9 @@
 import { createCmcClient, type ApiReceipt, type Classification, type PagePost } from "@tr/core";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { getCall, getDataMode, getFeed, getLatestGradedCallId, ingestPost, getLeaderboard, getOverview, getVerdictScorecard, gradeOnce, recordOnce, seedDemo, type DbHandle } from "../src";
+import { currentPrices, getCall, getDataMode, getFeed, getLatestGradedCallId, ingestPost, getLeaderboard, getOverview, getVerdictScorecard, gradeOnce, recordOnce, seedDemo, type DbHandle } from "../src";
 import { testDb } from "./test-db";
-import { apiReceipts, calls, outcomes, posts, priceSnapshots, verdicts } from "../src/schema";
+import { apiReceipts, authors, calls, outcomes, posts, priceSnapshots, verdicts } from "../src/schema";
 
 const T0 = Date.UTC(2026, 10, 24, 12, 0, 0);
 const HOUR = 3_600_000;
@@ -216,7 +216,9 @@ describe("posts checked from a link", () => {
   const page = (postId: string, handle: string, postTime: Date, declaredTag: "bullish" | "bearish" | null, coinIds = [1027]): PagePost => ({
     postId,
     handle,
-    nickname: handle,
+    nickname: `${handle} (display)`,
+    followers: 1200,
+    avatarUrl: null,
     postTime,
     text: `${handle} on ETH`,
     coinIds,
@@ -246,6 +248,8 @@ describe("posts checked from a link", () => {
     expect(call!.entryPrice).toBeCloseTo(priceAt(1027, postTime.getTime()), 6);
     const [stored] = await handle.db.select().from(posts).where(eq(posts.id, "5001"));
     expect(stored).toMatchObject({ source: "link", timeErrorMs: 0, likeCount: 5 });
+    const [author] = await handle.db.select().from(authors).where(eq(authors.handle, "alice"));
+    expect(author).toMatchObject({ nickname: "alice", displayName: "alice (display)", followers: 1200 });
 
     const rows = await handle.db.select().from(outcomes).where(eq(outcomes.callId, call!.id));
     const by = (h: string) => rows.find((o) => o.horizon === h);
@@ -274,6 +278,47 @@ describe("posts checked from a link", () => {
     expect((await ingestPost(handle.db, { post: page("5003", "carol", t, "bullish", []), cmc: historyCmc([]), now: NOW })).status).toBe("no_coin");
     // No tag and no classifier: kept, waiting to be read.
     expect((await ingestPost(handle.db, { post: page("5004", "dave", t, null), cmc: historyCmc([]), now: NOW })).status).toBe("pending_classification");
+  });
+
+  it("a re-check grades horizons that have come due since, and nothing else", async () => {
+    const postTime = new Date(NOW.getTime() - 30 * 60_000); // 30 minutes old: nothing due yet
+    const first = await ingestPost(handle.db, { post: page("5005", "erin", postTime, "bearish"), cmc: historyCmc([]), now: NOW });
+    expect(await handle.db.select().from(outcomes).where(eq(outcomes.callId, first.callId!))).toHaveLength(0);
+
+    const log: string[] = [];
+    const later = new Date(NOW.getTime() + 2 * HOUR_MS);
+    const again = await ingestPost(handle.db, { post: page("5005", "erin", postTime, "bearish"), cmc: historyCmc(log), now: later });
+    expect(again.status).toBe("existing");
+    expect(log.length).toBeGreaterThan(0); // fetched the 1h exit price
+    const rows = await handle.db.select().from(outcomes).where(eq(outcomes.callId, first.callId!));
+    expect(rows.map((o) => o.horizon)).toEqual(["1h"]);
+    expect(rows[0]).toMatchObject({ status: "graded", result: "miss" }); // bearish while ETH rose
+
+    const quiet: string[] = [];
+    await ingestPost(handle.db, { post: page("5005", "erin", postTime, "bearish"), cmc: historyCmc(quiet), now: later });
+    expect(quiet).toEqual([]);
+  });
+
+  it("gives the price now, fetching at most once per coin per five minutes", async () => {
+    let calls = 0;
+    const fetchStub: typeof fetch = async (input) => {
+      const url = new URL(String(input));
+      if (url.pathname !== "/v3/cryptocurrency/quotes/latest") return new Response("nope", { status: 404 });
+      calls++;
+      return Response.json({ data: url.searchParams.get("id")!.split(",").map((id) => ({ id: Number(id), ...META[Number(id)]!, quote: [{ id: 2781, symbol: "USD", price: 2222 }] })), status: { error_code: 0, credit_count: 1 } });
+    };
+    const cmc = (onReceipt: (r: ApiReceipt) => Promise<void>) => createCmcClient({ apiKey: "test", fetch: fetchStub, onReceipt, backoffMs: 0 });
+    const t = new Date(NOW.getTime() + 10 * 24 * HOUR_MS);
+
+    const first = await currentPrices(handle.db, cmc, [1027], { now: t });
+    expect(first.get(1027)).toEqual({ priceUsd: 2222, at: t });
+    const second = await currentPrices(handle.db, cmc, [1027, 1027], { now: new Date(t.getTime() + 60_000) });
+    expect(second.get(1027)).toEqual({ priceUsd: 2222, at: t }); // reused, with its own time
+    expect(calls).toBe(1);
+    await currentPrices(handle.db, cmc, [1027], { now: new Date(t.getTime() + 6 * 60_000) });
+    expect(calls).toBe(2);
+    // Without a key, the newest stored price is still shown.
+    expect((await currentPrices(handle.db, null, [1027], { now: new Date(t.getTime() + HOUR_MS) })).get(1027)?.priceUsd).toBe(2222);
   });
 
   it("grades later horizons on the scheduled run", async () => {

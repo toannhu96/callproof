@@ -134,6 +134,10 @@ test("pages show the graded results", async ({ page }) => {
   await expect(outcomes.getByRole("row", { name: /^24h/ })).toContainText("+4.7%");
   await expect(outcomes.getByRole("row", { name: /^24h/ })).toContainText("+9.6%"); // BTC rose 4.9%, so the bearish call beat it by 9.6 points
   await expect(page.getByText(/Read from the post.s CoinMarketCap page/)).toBeVisible();
+  // Price now comes from quotes/latest (2000 in the stand-in), with the move since the post.
+  await expect(outcomes.getByRole("row", { name: /^Now/ })).toContainText("$2,000");
+  await expect(page.getByText(/ETH price now:/)).toContainText("since the post");
+  await expect(page.getByText("@bob")).toBeVisible();
   await expect(page.getByText("Direction from the Bullish/Bearish tag CoinMarketCap shows on the post")).toBeVisible();
   const receipts = page.getByRole("region", { name: "Receipts" });
   await expect(receipts.getByText("/v3/cryptocurrency/quotes/historical", { exact: true }).first()).toBeVisible();
@@ -146,7 +150,7 @@ test("pages show the graded results", async ({ page }) => {
 
   await page.goto("/leaderboard");
   await expect(page.getByRole("heading", { name: /0 ranked authors, 3 not yet ranked/ })).toBeVisible();
-  await expect(page.getByRole("columnheader", { name: "Influence" })).toBeVisible();
+  await expect(page.getByRole("columnheader", { name: "Followers" })).toBeVisible();
 
   await page.goto("/judge");
   await expect(page.getByText(/Last recorder pass started/)).toBeVisible();

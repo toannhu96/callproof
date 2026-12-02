@@ -3,8 +3,9 @@ import { notFound } from "next/navigation";
 import { HORIZONS, LEADERBOARD } from "@tr/core";
 import { getAuthor, getAuthorCalls } from "@tr/db";
 import { CallCard } from "@/components/call-card";
-import { Avatar, Card, EmptyState, HitRate, Stat, TextLink } from "@/components/ui";
-import { compact, pct, signedPct } from "@/lib/format";
+import { Avatar, Card, Change, EmptyState, HitRate, Stat, TextLink } from "@/components/ui";
+import { compact, pct } from "@/lib/format";
+import { pricesNow } from "@/lib/prices";
 import { db } from "@/lib/server";
 
 async function load(idParam: string) {
@@ -25,6 +26,8 @@ export default async function AuthorPage({ params }: { params: Promise<{ id: str
   if (!data) notFound();
   const { author, stats, byCoin } = data;
   const calls = await getAuthorCalls(await db(), author.id, 50);
+  const now = await pricesNow(calls.slice(0, 20).map((c) => c.coinId));
+  const handle = author.handle ?? author.nickname;
   const primary = stats.find((s) => s.horizon === "24h");
   const decided = (primary?.hits ?? 0) + (primary?.misses ?? 0);
   const ranked = decided >= LEADERBOARD.minGradedCalls;
@@ -32,11 +35,13 @@ export default async function AuthorPage({ params }: { params: Promise<{ id: str
   return (
     <>
       <header className="mb-6 flex items-center gap-4">
-        <Avatar name={author.nickname} size={56} />
+        <Avatar name={author.nickname} src={author.avatarUrl} size={64} />
         <div className="min-w-0">
-          <h1 className="truncate text-2xl font-semibold tracking-tight">{author.nickname}</h1>
-          <p className="text-sm text-ink-2">
-            <TextLink href={`https://coinmarketcap.com/community/profile/${encodeURIComponent(author.nickname)}/`} external>
+          <h1 className="truncate text-[25px] leading-tight font-bold">{author.nickname}</h1>
+          <p className="mt-0.5 flex flex-wrap items-center gap-x-3 text-sm text-ink-2">
+            {author.displayName ? <span>{author.displayName}</span> : null}
+            {author.followers !== null ? <span className="num">{compact(author.followers)} followers on CoinMarketCap</span> : null}
+            <TextLink href={`https://coinmarketcap.com/community/profile/${encodeURIComponent(handle)}/`} external>
               Profile on CoinMarketCap
             </TextLink>
           </p>
@@ -52,23 +57,21 @@ export default async function AuthorPage({ params }: { params: Promise<{ id: str
       <section aria-label="Record after 24 hours" className="mb-8 grid grid-cols-2 gap-3 sm:grid-cols-4">
         <Stat label="Hit rate (24h)" value={pct(primary?.hitRate)} sub={`${primary?.hits ?? 0} of ${decided} graded`} />
         <Stat label="Plausible range" value={primary?.wilsonLower != null && primary.wilsonUpper != null ? `${pct(primary.wilsonLower)}–${pct(primary.wilsonUpper)}` : "–"} sub="95% interval" />
-        <Stat label="Avg vs BTC" value={signedPct(primary?.meanAlphaPct)} sub="per call, 24h" />
+        <Stat label="Avg vs BTC" value={<Change value={primary?.meanAlphaPct} />} sub="per call, 24h" />
         <Stat label="Likes on calls" value={compact(primary?.totalLikes ?? 0)} sub={`${primary?.totalCalls ?? calls.length} calls`} />
       </section>
 
       <div className="mb-8 grid gap-4 sm:grid-cols-2">
         <Card className="p-4">
-          <h2 className="mb-2 text-base font-semibold">By horizon</h2>
-          <table className="w-full text-sm">
-            <thead className="text-left text-xs tracking-wide text-ink-3 uppercase">
+          <h2 className="mb-1 text-base font-bold">By horizon</h2>
+          <table className="cmc-table">
+            <thead>
               <tr>
-                <th scope="col" className="py-1 font-medium">
-                  After
-                </th>
-                <th scope="col" className="py-1 text-right font-medium">
+                <th scope="col">After</th>
+                <th scope="col" className="r">
                   Hit rate
                 </th>
-                <th scope="col" className="py-1 text-right font-medium">
+                <th scope="col" className="r">
                   Avg result
                 </th>
               </tr>
@@ -77,14 +80,16 @@ export default async function AuthorPage({ params }: { params: Promise<{ id: str
               {HORIZONS.map((h) => {
                 const s = stats.find((x) => x.horizon === h.key);
                 return (
-                  <tr key={h.key} className="border-t border-border">
-                    <th scope="row" className="py-1.5 text-left font-normal">
+                  <tr key={h.key}>
+                    <th scope="row" className="text-left">
                       {h.key}
                     </th>
-                    <td className="py-1.5 text-right">
+                    <td className="r">
                       <HitRate hits={s?.hits ?? 0} decided={(s?.hits ?? 0) + (s?.misses ?? 0)} />
                     </td>
-                    <td className="py-1.5 text-right">{signedPct(s?.meanReturnPct)}</td>
+                    <td className="r">
+                      <Change value={s?.meanReturnPct} />
+                    </td>
                   </tr>
                 );
               })}
@@ -92,21 +97,21 @@ export default async function AuthorPage({ params }: { params: Promise<{ id: str
           </table>
         </Card>
         <Card className="p-4">
-          <h2 className="mb-2 text-base font-semibold">By coin (24h)</h2>
+          <h2 className="mb-1 text-base font-bold">By coin (24h)</h2>
           {byCoin.length === 0 ? (
             <p className="text-sm text-ink-3">No graded calls yet.</p>
           ) : (
-            <table className="w-full text-sm">
+            <table className="cmc-table">
               <tbody>
                 {byCoin
                   .sort((a, b) => b.hits + b.misses - (a.hits + a.misses))
                   .slice(0, 6)
                   .map((c) => (
-                    <tr key={c.symbol} className="border-t border-border first:border-0">
-                      <th scope="row" className="py-1.5 text-left font-medium">
+                    <tr key={c.symbol}>
+                      <th scope="row" className="text-left">
                         {c.symbol}
                       </th>
-                      <td className="py-1.5 text-right">
+                      <td className="r">
                         <HitRate hits={c.hits} decided={c.hits + c.misses} minForConfidence={5} />
                       </td>
                     </tr>
@@ -117,7 +122,7 @@ export default async function AuthorPage({ params }: { params: Promise<{ id: str
         </Card>
       </div>
 
-      <h2 className="mb-3 text-lg font-semibold">Call ledger</h2>
+      <h2 className="mb-3 text-lg font-bold">Call ledger</h2>
       {calls.length === 0 ? (
         <EmptyState title="No calls recorded">
           <p>This author has posts on record, but none was classified as a price call.</p>
@@ -126,7 +131,7 @@ export default async function AuthorPage({ params }: { params: Promise<{ id: str
         <ul className="space-y-3">
           {calls.map((item) => (
             <li key={item.callId}>
-              <CallCard item={item} showAuthor={false} />
+              <CallCard item={item} showAuthor={false} now={now.get(item.coinId)} />
             </li>
           ))}
         </ul>

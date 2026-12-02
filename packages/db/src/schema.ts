@@ -4,11 +4,15 @@ const ts = (name: string) => timestamp(name, { withTimezone: true, mode: "date" 
 
 export const authors = pgTable("authors", {
   id: serial("id").primaryKey(),
-  /** Display name. Unique because the documented API returns nothing else. */
+  /** The key authors are matched on. For posts read from a link this is the CMC handle. */
   nickname: text("nickname").notNull().unique(),
-  /** Stable handle from /community/profile/<handle>/, reported by the extension. */
+  /** Stable handle from /community/profile/<handle>/. */
   handle: text("handle").unique(),
-  /** CMC's Influence Score as last shown on the Community page (not in the API). */
+  /** The name shown beside the handle on CoinMarketCap, e.g. "Zarrar_X" for @Zarrar_404. */
+  displayName: text("display_name"),
+  /** Follower count on CoinMarketCap when one of the author's posts was last read. */
+  followers: integer("followers"),
+  /** CMC's Influence Score. Only set on rows recorded by an earlier version; the post page does not carry it. */
   influenceScore: doublePrecision("influence_score"),
   avatarUrl: text("avatar_url"),
   firstSeenAt: ts("first_seen_at").notNull().defaultNow(),
@@ -34,7 +38,7 @@ export const posts = pgTable(
     commentCount: integer("comment_count").notNull().default(0),
     language: text("language"),
     declaredTag: text("declared_tag").$type<"bullish" | "bearish">(),
-    /** api = CMC Community API; extension = reported by the browser extension from the public page. */
+    /** link = read from the post's CMC page when its link was checked; api = CMC Community API; extension = rows from an earlier version. */
     source: text("source").$type<"api" | "extension" | "link">().notNull().default("api"),
     /** Half-width of the window the true post time lies in; 0 when the API gave an exact time. */
     timeErrorMs: integer("time_error_ms").notNull().default(0),

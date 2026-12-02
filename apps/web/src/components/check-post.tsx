@@ -47,8 +47,8 @@ export function CheckPost() {
   }
 
   return (
-    <form onSubmit={submit} className="rounded-xl border border-border bg-surface p-4 sm:p-5" aria-busy={busy}>
-      <label htmlFor={inputId} className="block font-semibold">
+    <form onSubmit={submit} className="rounded-2xl border border-border bg-surface p-4 shadow-card sm:p-5" aria-busy={busy}>
+      <label htmlFor={inputId} className="block text-base font-bold">
         Check a call
       </label>
       <p id={hintId} className="mt-1 text-sm text-ink-2">
@@ -66,9 +66,9 @@ export function CheckPost() {
           aria-describedby={hintId}
           value={url}
           onChange={(e) => setUrl(e.target.value)}
-          className="min-w-0 flex-1 rounded-lg border border-border bg-bg px-3 py-2 text-base placeholder:text-ink-3 focus:outline-2 focus:outline-offset-1 focus:outline-accent sm:text-sm"
+          className="h-10 min-w-0 flex-1 rounded-lg border border-transparent bg-neutral-soft px-3 text-base font-medium placeholder:font-normal placeholder:text-ink-3 focus:border-brand focus:bg-surface focus:outline-none sm:text-sm"
         />
-        <button type="submit" disabled={busy} className="rounded-lg bg-accent px-4 py-2 text-sm font-semibold text-surface hover:opacity-90 disabled:opacity-60">
+        <button type="submit" disabled={busy} className="inline-flex h-10 items-center justify-center rounded-lg bg-brand px-6 text-sm font-semibold text-white hover:bg-brand-hover disabled:opacity-60">
           {busy ? "Checking…" : "Check call"}
         </button>
       </div>

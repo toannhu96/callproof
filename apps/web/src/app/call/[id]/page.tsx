@@ -3,8 +3,9 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { HORIZONS, REASON_TEXT, receiptToCurl, type VerdictReason } from "@tr/core";
 import { getCall } from "@tr/db";
-import { Avatar, Card, DirectionChip, ResultChip, TextLink, Time, VerdictChip } from "@/components/ui";
-import { cmcPostUrl, signedPct, usd, utc } from "@/lib/format";
+import { Avatar, Card, Change, CoinTag, DirectionChip, ResultChip, TextLink, Time, VerdictChip } from "@/components/ui";
+import { cmcPostUrl, usd, utc } from "@/lib/format";
+import { pricesNow } from "@/lib/prices";
 import { db } from "@/lib/server";
 
 async function load(idParam: string) {
@@ -25,27 +26,32 @@ export default async function CallPage({ params }: { params: Promise<{ id: strin
   if (!c) notFound();
   const isDemo = c.postId.startsWith("demo-");
   const reasons = (c.verdictRow?.reasons ?? []) as VerdictReason[];
+  const now = isDemo ? undefined : (await pricesNow([c.coinId])).get(c.coinId);
+  const sincePost = now && c.call.entryPrice ? ((now.priceUsd - c.call.entryPrice) / c.call.entryPrice) * 100 : null;
+  // The same move seen from the call's side: a fall is good for a bearish call.
+  const sincePostForCall = sincePost === null ? null : c.direction === "bullish" ? sincePost : -sincePost;
 
   return (
     <>
-      <nav aria-label="Breadcrumb" className="mb-4 text-sm text-ink-3">
-        <Link href="/" className="underline underline-offset-2">
+      <nav aria-label="Breadcrumb" className="mb-3 text-xs font-medium text-ink-3">
+        <Link href="/" className="font-semibold text-accent hover:underline">
           Feed
         </Link>{" "}
         / Call #{c.callId}
       </nav>
 
-      <h1 className="mb-4 text-2xl font-semibold tracking-tight">
+      <h1 className="mb-4 text-[25px] leading-tight font-bold">
         {c.nickname}'s {c.direction} call on {c.symbol}
       </h1>
 
       <Card className="mb-6 p-5">
         <div className="flex items-center gap-3">
-          <Avatar name={c.nickname} />
+          <Avatar name={c.nickname} src={c.avatarUrl} size={44} />
           <div className="min-w-0">
-            <Link href={`/author/${c.authorId}`} className="font-semibold hover:underline">
-              {c.nickname}
+            <Link href={`/author/${c.authorId}`} className="font-bold hover:text-accent">
+              {c.displayName ?? c.nickname}
             </Link>
+            {c.displayName ? <span className="ml-2 text-sm text-ink-3">@{c.nickname}</span> : null}
             <div className="text-sm">
               <Time date={c.postTime} errorMs={c.post.timeErrorMs} /> <span className="text-ink-3">· {c.post.timeErrorMs > 0 ? "about " : ""}{utc(c.postTime)}</span>
             </div>
@@ -53,7 +59,7 @@ export default async function CallPage({ params }: { params: Promise<{ id: strin
         </div>
         <blockquote className="mt-4 border-l-2 border-border pl-4 text-[15px] break-words whitespace-pre-line">{c.post.text}</blockquote>
         <div className="mt-4 flex flex-wrap items-center gap-2">
-          <span className="rounded-md bg-surface-2 px-2 py-0.5 text-xs font-semibold">{c.symbol}</span>
+          <CoinTag id={c.coinId} symbol={c.symbol} />
           <DirectionChip direction={c.direction} />
           <span className="text-sm text-ink-3">{c.directionSource === "declared_tag" ? "Direction from the Bullish/Bearish tag CoinMarketCap shows on the post" : "Direction read from the text by the classifier"}</span>
         </div>
@@ -76,7 +82,7 @@ export default async function CallPage({ params }: { params: Promise<{ id: strin
 
       <div className="mb-6 grid gap-4 md:grid-cols-2">
         <Card className="p-5">
-          <h2 className="text-base font-semibold">Verdict when posted</h2>
+          <h2 className="text-base font-bold">Verdict when posted</h2>
           <div className="mt-2">
             <VerdictChip verdict={c.verdictRow?.label ?? null} />
           </div>
@@ -86,9 +92,13 @@ export default async function CallPage({ params }: { params: Promise<{ id: strin
           <p className="mt-3 text-sm text-ink-3">Issued from the author's record as it stood at the time, by fixed rules. No model chose this label.</p>
           <dl className="num mt-3 grid grid-cols-2 gap-x-4 gap-y-1 text-sm">
             <dt className="text-ink-3">Move in the hour before</dt>
-            <dd className="text-right">{signedPct(c.call.drift1hPct)}</dd>
+            <dd className="text-right">
+              <Change value={c.call.drift1hPct} />
+            </dd>
             <dt className="text-ink-3">Move in the 24h before</dt>
-            <dd className="text-right">{signedPct(c.call.drift24hPct)}</dd>
+            <dd className="text-right">
+              <Change value={c.call.drift24hPct} />
+            </dd>
             <dt className="text-ink-3">Specificity (0–3)</dt>
             <dd className="text-right">{c.post.specificity === null ? "–" : c.post.specificity.toFixed(1)}</dd>
             <dt className="text-ink-3">Call probability</dt>
@@ -97,27 +107,25 @@ export default async function CallPage({ params }: { params: Promise<{ id: strin
         </Card>
 
         <Card className="p-5">
-          <h2 className="text-base font-semibold">What happened</h2>
+          <h2 className="text-base font-bold">What happened</h2>
           <p className="num mt-2 text-sm text-ink-2">
             Price at post: <strong className="text-ink">{usd(c.call.entryPrice)}</strong>
             {c.call.entryPriceAt ? <span className="text-ink-3"> (snapshot at {utc(c.call.entryPriceAt)})</span> : <span className="text-ink-3"> (no snapshot close enough to the post time)</span>}
           </p>
-          <table className="mt-3 w-full text-sm">
-            <thead className="text-left text-xs tracking-wide text-ink-3 uppercase">
+          <table className="cmc-table mt-2">
+            <thead>
               <tr>
-                <th scope="col" className="py-1 font-medium">
-                  After
-                </th>
-                <th scope="col" className="py-1 text-right font-medium">
+                <th scope="col">After</th>
+                <th scope="col" className="r">
                   Price
                 </th>
-                <th scope="col" className="py-1 text-right font-medium">
+                <th scope="col" className="r">
                   Result
                 </th>
-                <th scope="col" className="py-1 text-right font-medium">
+                <th scope="col" className="r">
                   vs BTC
                 </th>
-                <th scope="col" className="py-1 text-right font-medium">
+                <th scope="col" className="r">
                   Outcome
                 </th>
               </tr>
@@ -126,27 +134,51 @@ export default async function CallPage({ params }: { params: Promise<{ id: strin
               {HORIZONS.map((h) => {
                 const o = c.outcomes.find((x) => x.horizon === h.key);
                 return (
-                  <tr key={h.key} className="border-t border-border">
-                    <th scope="row" className="py-2 text-left font-normal">
+                  <tr key={h.key}>
+                    <th scope="row" className="text-left">
                       {h.key}
                     </th>
-                    <td className="py-2 text-right">{usd(o?.exitPrice)}</td>
-                    <td className="py-2 text-right">{signedPct(o?.directionalReturnPct)}</td>
-                    <td className="py-2 text-right">{signedPct(o?.alphaVsBtcPct)}</td>
-                    <td className="py-2 text-right">
+                    <td className="r">{usd(o?.exitPrice)}</td>
+                    <td className="r">
+                      <Change value={o?.directionalReturnPct} />
+                    </td>
+                    <td className="r">
+                      <Change value={o?.alphaVsBtcPct} />
+                    </td>
+                    <td className="r">
                       <ResultChip status={o?.status ?? null} result={o?.result ?? null} />
                     </td>
                   </tr>
                 );
               })}
+              {now ? (
+                <tr>
+                  <th scope="row" className="text-left">
+                    Now
+                  </th>
+                  <td className="r font-semibold">{usd(now.priceUsd)}</td>
+                  <td className="r">
+                    <Change value={sincePostForCall} />
+                  </td>
+                  <td className="r text-ink-3">–</td>
+                  <td className="r text-xs text-ink-3">not a grade</td>
+                </tr>
+              ) : null}
             </tbody>
           </table>
+          {now ? (
+            <p className="num mt-3 flex flex-wrap items-center gap-x-2 text-sm text-ink-2">
+              {c.symbol} price now: <strong className="text-ink">{usd(now.priceUsd)}</strong>
+              <Change value={sincePost} suffix="since the post" />
+              <span className="text-xs text-ink-3">as of {utc(now.at)}, refreshed at most every 5 minutes</span>
+            </p>
+          ) : null}
           <p className="mt-3 text-sm text-ink-3">"Result" is the coin's move in the direction of the call. "vs BTC" subtracts the same stance on Bitcoin over the same window.</p>
         </Card>
       </div>
 
       <section aria-labelledby="receipts-title">
-        <h2 id="receipts-title" className="text-lg font-semibold">
+        <h2 id="receipts-title" className="text-lg font-bold">
           Receipts
         </h2>
         <p className="mt-1 mb-3 max-w-prose text-sm text-ink-2">The CoinMarketCap API calls behind the numbers above. Run any command with your own key to check it; the hash is the SHA-256 of the response body we received.</p>

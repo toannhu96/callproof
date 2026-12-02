@@ -56,7 +56,7 @@ function decide(body) {
 function postPage(id, p) {
   const post = {
     gravityId: id,
-    owner: { nickname: p.nickname ?? p.handle, handle: p.handle },
+    owner: { nickname: `${p.handle} display`, handle: p.handle, followers: "2500", avatar: { url: "https://example.invalid/not-cmc.jpg", status: 2 } },
     textContent: p.text,
     originalContent: JSON.stringify([[{ type: "text", content: p.text }], p.coins.map((c) => ({ type: "token", content: { id: c.id, symbol: c.symbol } }))]),
     postTime: String(p.postTime),

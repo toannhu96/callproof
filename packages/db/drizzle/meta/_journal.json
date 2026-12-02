@@ -15,6 +15,13 @@
       "when": 1796134804975,
       "tag": "0001_wooden_proemial_gods",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796214154203,
+      "tag": "0002_eminent_justice",
+      "breakpoints": true
     }
   ]
 }

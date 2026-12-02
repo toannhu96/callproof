@@ -22,7 +22,7 @@ export default async function JudgePage() {
           {lastRun.error ? <span className="text-bad">That pass ended with an error: {lastRun.error}</span> : null}
         </>
       ) : (
-        <>No recorder pass has run against this database yet.</>
+        <>No recorder pass has run against this database yet. Posts checked by link are priced and graded without it.</>
       ),
     },
     {
@@ -32,7 +32,7 @@ export default async function JudgePage() {
           <TextLink href={`/call/${gradedCallId}`}>Call #{gradedCallId}</TextLink> shows the post, the price at post time, the outcome, and a curl command for each CoinMarketCap request behind it.
         </>
       ) : (
-        <>No call has been graded yet. The first grades appear one hour after the first calls are recorded.</>
+        <>No call has been graded yet. Paste a CoinMarketCap post link on the home page: a post more than an hour old is graded at once.</>
       ),
     },
     {
@@ -78,11 +78,11 @@ export default async function JudgePage() {
         {steps.map((step, i) => (
           <li key={step.title}>
             <Card className="flex gap-4 p-4">
-              <span className="num flex size-8 shrink-0 items-center justify-center rounded-full bg-accent-soft text-sm font-semibold text-accent" aria-hidden="true">
+              <span className="num flex size-8 shrink-0 items-center justify-center rounded-full bg-accent-soft text-sm font-bold text-accent-strong" aria-hidden="true">
                 {i + 1}
               </span>
               <div className="min-w-0">
-                <h2 className="font-semibold">{step.title}</h2>
+                <h2 className="font-bold">{step.title}</h2>
                 <div className="mt-1 text-sm text-ink-2">{step.body}</div>
               </div>
             </Card>
@@ -90,37 +90,33 @@ export default async function JudgePage() {
         ))}
       </ol>
 
-      <h2 className="mt-8 mb-3 text-lg font-semibold">Most recent CoinMarketCap calls</h2>
+      <h2 className="mt-8 mb-3 text-lg font-bold">Most recent CoinMarketCap calls</h2>
       {receipts.length === 0 ? (
         <Card className="p-4 text-sm text-ink-3">No API calls have been logged yet.</Card>
       ) : (
         <Card className="overflow-x-auto">
-          <table className="w-full min-w-[40rem] text-sm">
-            <thead className="text-left text-xs tracking-wide text-ink-3 uppercase">
-              <tr className="border-b border-border">
-                <th scope="col" className="px-4 py-2 font-medium">
-                  When
-                </th>
-                <th scope="col" className="px-4 py-2 font-medium">
-                  Request
-                </th>
-                <th scope="col" className="px-4 py-2 text-right font-medium">
+          <table className="cmc-table min-w-[40rem]">
+            <thead>
+              <tr>
+                <th scope="col">When</th>
+                <th scope="col">Request</th>
+                <th scope="col" className="r">
                   HTTP
                 </th>
-                <th scope="col" className="px-4 py-2 text-right font-medium">
+                <th scope="col" className="r">
                   Credits
                 </th>
               </tr>
             </thead>
             <tbody>
               {receipts.map((r) => (
-                <tr key={r.id} className="border-b border-border align-top last:border-0">
-                  <td className="px-4 py-2.5 whitespace-nowrap text-ink-2">{utc(r.fetchedAt)}</td>
-                  <td className="px-4 py-2.5">
+                <tr key={r.id} className="align-top">
+                  <td className="whitespace-nowrap text-ink-2">{utc(r.fetchedAt)}</td>
+                  <td>
                     <code className="font-mono text-xs break-all">{receiptToCurl(r)}</code>
                   </td>
-                  <td className="px-4 py-2.5 text-right">{r.httpStatus}</td>
-                  <td className="px-4 py-2.5 text-right">{r.creditCount ?? 0}</td>
+                  <td className="r">{r.httpStatus}</td>
+                  <td className="r">{r.creditCount ?? 0}</td>
                 </tr>
               ))}
             </tbody>

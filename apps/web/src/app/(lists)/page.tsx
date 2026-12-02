@@ -3,8 +3,9 @@ import { PRIMARY_HORIZON } from "@tr/core";
 import { getFeed, getOverview, getPopularityVsAccuracy, getVerdictScorecard } from "@tr/db";
 import { CallCard } from "@/components/call-card";
 import { CheckPost } from "@/components/check-post";
-import { Card, EmptyState, PageHeader, Stat, TextLink, VerdictChip } from "@/components/ui";
-import { compact, pct, signedPct } from "@/lib/format";
+import { buttonSecondary, Card, Change, EmptyState, PageHeader, Pills, Stat, TextLink, VerdictChip } from "@/components/ui";
+import { compact, pct } from "@/lib/format";
+import { pricesNow } from "@/lib/prices";
 import { db } from "@/lib/server";
 
 const FILTERS = [
@@ -23,12 +24,13 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
 
   const d = await db();
   const [overview, headline, scorecard, feed] = await Promise.all([getOverview(d), getPopularityVsAccuracy(d), getVerdictScorecard(d), getFeed(d, { limit: 20, verdict, before })]);
+  const now = await pricesNow(feed.map((f) => f.coinId));
 
   return (
     <>
       <PageHeader
         title="Who on CMC Community is actually right?"
-        lead="Bullish and Bearish calls from CoinMarketCap Community, graded against CoinMarketCap price history. Likes measure reach. This measures accuracy."
+        lead="Bullish and Bearish calls from CoinMarketCap Community, graded against CoinMarketCap price history. Followers measure reach. This measures accuracy."
       />
 
       <section aria-label="Check a call" className="mb-6">
@@ -39,9 +41,9 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
         <Card className="p-5">
           {headline && headline.topByLikes.hitRate !== null && headline.everyoneElse.hitRate !== null ? (
             <>
-              <p className="text-sm font-medium tracking-wide text-ink-3 uppercase">Most influential vs most right</p>
-              <p className="mt-2 text-lg sm:text-xl">
-                The {headline.measure === "influence" ? "highest Influence Score" : "most-liked"} fifth of authors were right <strong className="num">{pct(headline.topByLikes.hitRate)}</strong> of the time. Everyone else: <strong className="num">{pct(headline.everyoneElse.hitRate)}</strong>.
+              <p className="text-[13px] font-semibold text-ink-2">{headline.measure === "followers" ? "Most followed" : headline.measure === "influence" ? "Most influential" : "Most liked"} vs most right</p>
+              <p className="mt-2 text-lg font-semibold sm:text-xl">
+                The {headline.measure === "followers" ? "most-followed" : headline.measure === "influence" ? "highest Influence Score" : "most-liked"} fifth of authors were right <strong className="num">{pct(headline.topByLikes.hitRate)}</strong> of the time. Everyone else: <strong className="num">{pct(headline.everyoneElse.hitRate)}</strong>.
               </p>
               <p className="num mt-2 text-sm text-ink-3">
                 {headline.topByLikes.decided.toLocaleString("en-US")} graded calls from {headline.topByLikes.authors} authors, against {headline.everyoneElse.decided.toLocaleString("en-US")} from {headline.everyoneElse.authors}. {PRIMARY_HORIZON} horizon.{" "}
@@ -50,10 +52,10 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
             </>
           ) : (
             <>
-              <p className="text-sm font-medium tracking-wide text-ink-3 uppercase">Most influential vs most right</p>
-              <p className="mt-2 text-lg">Not enough graded calls yet to compare popular authors with everyone else.</p>
+              <p className="text-[13px] font-semibold text-ink-2">Most followed vs most right</p>
+              <p className="mt-2 text-lg font-semibold">Not enough graded calls yet to compare popular authors with everyone else.</p>
               <p className="num mt-2 text-sm text-ink-3">
-                {overview.calls.toLocaleString("en-US")} calls recorded, {overview.graded.toLocaleString("en-US")} graded. A call is graded 24 hours after it is posted, and the comparison needs at least 10 authors with graded calls.
+                {overview.calls.toLocaleString("en-US")} calls checked, {overview.graded.toLocaleString("en-US")} graded. A call is graded 24 hours after it is posted, and the comparison needs at least 10 authors with graded calls.
               </p>
             </>
           )}
@@ -61,7 +63,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
       </section>
 
       <section aria-label="Totals" className="mb-8 grid grid-cols-2 gap-3 sm:grid-cols-4">
-        <Stat label="Posts recorded" value={compact(overview.posts)} />
+        <Stat label="Posts checked" value={compact(overview.posts)} />
         <Stat label="Calls found" value={compact(overview.calls)} sub={overview.pendingClassification > 0 ? `${compact(overview.pendingClassification)} posts waiting to be read` : undefined} />
         <Stat label="Calls graded" value={compact(overview.graded)} sub="24h horizon" />
         <Stat label="Authors" value={compact(overview.authors)} />
@@ -69,24 +71,22 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
 
       {scorecard.length > 0 ? (
         <section aria-labelledby="scorecard-title" className="mb-8">
-          <h2 id="scorecard-title" className="text-lg font-semibold">
+          <h2 id="scorecard-title" className="text-lg font-bold">
             Do our verdicts work?
           </h2>
           <p className="mt-1 mb-3 max-w-prose text-sm text-ink-2">Each verdict is issued when a call is posted, using only what was known then. This is how the calls under each verdict turned out.</p>
           <Card className="overflow-x-auto">
-            <table className="w-full min-w-[26rem] text-sm">
-              <thead className="text-left text-xs tracking-wide text-ink-3 uppercase">
-                <tr className="border-b border-border">
-                  <th scope="col" className="px-4 py-2 font-medium">
-                    Verdict
-                  </th>
-                  <th scope="col" className="px-4 py-2 text-right font-medium">
+            <table className="cmc-table min-w-[26rem]">
+              <thead>
+                <tr>
+                  <th scope="col">Verdict</th>
+                  <th scope="col" className="r">
                     Hit rate
                   </th>
-                  <th scope="col" className="px-4 py-2 text-right font-medium">
+                  <th scope="col" className="r">
                     Graded calls
                   </th>
-                  <th scope="col" className="px-4 py-2 text-right font-medium">
+                  <th scope="col" className="r">
                     Average result
                   </th>
                 </tr>
@@ -97,13 +97,15 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
                   if (!row) return [];
                   const decided = row.hits + row.misses;
                   return [
-                    <tr key={label} className="border-b border-border last:border-0">
-                      <th scope="row" className="px-4 py-2.5 text-left font-normal">
+                    <tr key={label}>
+                      <th scope="row" className="text-left">
                         <VerdictChip verdict={label} />
                       </th>
-                      <td className="px-4 py-2.5 text-right font-semibold">{decided > 0 ? pct(row.hits / decided) : "–"}</td>
-                      <td className="px-4 py-2.5 text-right text-ink-2">{decided.toLocaleString("en-US")}</td>
-                      <td className="px-4 py-2.5 text-right text-ink-2">{signedPct(row.meanReturnPct === null ? null : Number(row.meanReturnPct))}</td>
+                      <td className="r font-semibold">{decided > 0 ? pct(row.hits / decided) : "–"}</td>
+                      <td className="r">{decided.toLocaleString("en-US")}</td>
+                      <td className="r">
+                        <Change value={row.meanReturnPct === null ? null : Number(row.meanReturnPct)} />
+                      </td>
                     </tr>,
                   ];
                 })}
@@ -115,24 +117,10 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
 
       <section aria-labelledby="feed-title">
         <div className="mb-3 flex flex-wrap items-center gap-3">
-          <h2 id="feed-title" className="mr-auto text-lg font-semibold">
+          <h2 id="feed-title" className="mr-auto text-lg font-bold">
             Latest calls
           </h2>
-          <nav aria-label="Filter by verdict" className="flex gap-1 rounded-lg border border-border bg-surface p-1">
-            {FILTERS.map((f) => {
-              const active = verdict === f.key;
-              return (
-                <Link
-                  key={f.label}
-                  href={f.key ? `/?verdict=${f.key}` : "/"}
-                  aria-current={active ? "page" : undefined}
-                  className={`rounded-md px-2.5 py-1 text-sm font-medium ${active ? "bg-accent-soft text-accent" : "text-ink-2 hover:text-ink"}`}
-                >
-                  {f.label}
-                </Link>
-              );
-            })}
-          </nav>
+          <Pills label="Filter by verdict" items={FILTERS.map((f) => ({ href: f.key ? `/?verdict=${f.key}` : "/", label: f.label, active: verdict === f.key }))} />
         </div>
 
         {feed.length === 0 ? (
@@ -147,7 +135,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
           <ul className="space-y-3">
             {feed.map((item) => (
               <li key={item.callId}>
-                <CallCard item={item} />
+                <CallCard item={item} now={now.get(item.coinId)} />
               </li>
             ))}
           </ul>
@@ -155,7 +143,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
 
         {feed.length === 20 ? (
           <div className="mt-4 text-center">
-            <Link href={`/?${new URLSearchParams({ ...(verdict ? { verdict } : {}), before: String(feed.at(-1)!.callId) })}`} className="inline-flex rounded-lg border border-border bg-surface px-4 py-2 text-sm font-medium hover:bg-surface-2">
+            <Link href={`/?${new URLSearchParams({ ...(verdict ? { verdict } : {}), before: String(feed.at(-1)!.callId) })}`} className={buttonSecondary}>
               Older calls
             </Link>
           </div>

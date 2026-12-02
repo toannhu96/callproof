@@ -1,10 +1,10 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { HORIZONS, LEADERBOARD, PRIMARY_HORIZON, type HorizonKey } from "@tr/core";
-import { getLeaderboard } from "@tr/db";
+import { getLeaderboard, reachMeasure } from "@tr/db";
 import { PopularityScatter } from "@/components/scatter";
-import { Avatar, Card, EmptyState, PageHeader } from "@/components/ui";
-import { compact, pct, signedPct } from "@/lib/format";
+import { Avatar, Card, Change, EmptyState, PageHeader, Pills } from "@/components/ui";
+import { compact, pct } from "@/lib/format";
 import { db } from "@/lib/server";
 
 export const metadata: Metadata = { title: "Leaderboard", description: "CMC Community authors ranked by how often their calls were right, not by likes." };
@@ -15,26 +15,20 @@ export default async function LeaderboardPage({ searchParams }: { searchParams: 
   const rows = await getLeaderboard(await db(), horizon);
   const withRate = rows.filter((r) => r.hitRate !== null);
   const ranked = rows.filter((r) => r.ranked);
+  const measure = reachMeasure(rows);
+  const reachLabel = measure === "followers" ? "Followers" : measure === "influence" ? "Influence" : "Likes";
+  const reach = (r: (typeof rows)[number]) => (measure === "followers" ? (r.followers ?? 0) : measure === "influence" ? (r.influenceScore ?? 0) : r.totalLikes);
 
   return (
     <>
       <PageHeader
-        title="Most influential vs most right"
+        title={`${measure === "followers" ? "Most followed" : measure === "influence" ? "Most influential" : "Most liked"} vs most right`}
         lead={`Authors ranked by the lower bound of their hit rate, so a long, consistent record beats a short lucky one. An author needs ${LEADERBOARD.minGradedCalls} graded calls to be ranked.`}
       />
 
-      <nav aria-label="Grading horizon" className="mb-6 inline-flex gap-1 rounded-lg border border-border bg-surface p-1">
-        {HORIZONS.map((h) => (
-          <Link
-            key={h.key}
-            href={h.key === PRIMARY_HORIZON ? "/leaderboard" : `/leaderboard?horizon=${h.key}`}
-            aria-current={h.key === horizon ? "page" : undefined}
-            className={`rounded-md px-3 py-1 text-sm font-medium ${h.key === horizon ? "bg-accent-soft text-accent" : "text-ink-2 hover:text-ink"}`}
-          >
-            After {h.key}
-          </Link>
-        ))}
-      </nav>
+      <div className="mb-6">
+        <Pills label="Grading horizon" items={HORIZONS.map((h) => ({ href: h.key === PRIMARY_HORIZON ? "/leaderboard" : `/leaderboard?horizon=${h.key}`, label: `After ${h.key}`, active: h.key === horizon }))} />
+      </div>
 
       {withRate.length === 0 ? (
         <EmptyState title="No graded calls at this horizon yet">
@@ -43,62 +37,61 @@ export default async function LeaderboardPage({ searchParams }: { searchParams: 
       ) : (
         <>
           <Card className="mb-8 p-4">
-            <h2 className="mb-1 text-base font-semibold">Does popularity track accuracy?</h2>
-            <p className="mb-3 text-sm text-ink-2">Each dot is one author. If influence went with accuracy, dots would rise to the right.</p>
+            <h2 className="mb-1 text-base font-bold">Does popularity track accuracy?</h2>
+            <p className="mb-3 text-sm text-ink-2">Each dot is one author. If reach went with accuracy, dots would rise to the right.</p>
             <PopularityScatter
-              measure={withRate.some((r) => r.influenceScore !== null) ? "Influence Score" : "Total likes on the author's calls"}
-              points={withRate.map((r) => ({ id: r.authorId, name: r.nickname, likes: r.influenceScore ?? r.totalLikes, hitRate: r.hitRate!, decided: r.hits + r.misses, ranked: r.ranked }))}
+              measure={measure === "followers" ? "Followers on CoinMarketCap" : measure === "influence" ? "Influence Score" : "Total likes on the author's calls"}
+              points={withRate.map((r) => ({ id: r.authorId, name: r.nickname, likes: reach(r), hitRate: r.hitRate!, decided: r.hits + r.misses, ranked: r.ranked }))}
             />
           </Card>
 
-          <h2 id="leaderboard-table" className="mb-3 scroll-mt-4 text-lg font-semibold">
+          <h2 id="leaderboard-table" className="mb-3 scroll-mt-4 text-lg font-bold">
             {ranked.length} ranked {ranked.length === 1 ? "author" : "authors"}, {rows.length - ranked.length} not yet ranked
           </h2>
           <Card className="overflow-x-auto">
-            <table className="w-full min-w-[44rem] text-sm">
+            <table className="cmc-table min-w-[44rem]">
               <caption className="sr-only">Authors ordered by the lower bound of their hit rate at the {horizon} horizon.</caption>
-              <thead className="text-left text-xs tracking-wide text-ink-3 uppercase">
-                <tr className="border-b border-border">
-                  <th scope="col" className="px-4 py-2 font-medium">
-                    #
-                  </th>
-                  <th scope="col" className="px-4 py-2 font-medium">
-                    Author
-                  </th>
-                  <th scope="col" className="px-4 py-2 text-right font-medium">
+              <thead>
+                <tr>
+                  <th scope="col">#</th>
+                  <th scope="col">Author</th>
+                  <th scope="col" className="r">
                     Hit rate
                   </th>
-                  <th scope="col" className="px-4 py-2 text-right font-medium" title="95% Wilson interval: the range the true hit rate plausibly lies in.">
+                  <th scope="col" className="r" title="95% Wilson interval: the range the true hit rate plausibly lies in.">
                     Plausible range
                   </th>
-                  <th scope="col" className="px-4 py-2 text-right font-medium">
+                  <th scope="col" className="r">
                     Graded
                   </th>
-                  <th scope="col" className="px-4 py-2 text-right font-medium" title="Average result of following the call, minus the same stance on Bitcoin.">
+                  <th scope="col" className="r" title="Average result of following the call, minus the same stance on Bitcoin.">
                     Avg vs BTC
                   </th>
-                  <th scope="col" className="px-4 py-2 text-right font-medium">
-                    Influence
+                  <th scope="col" className="r">
+                    {reachLabel}
                   </th>
                 </tr>
               </thead>
               <tbody>
                 {rows.map((r, i) => (
-                  <tr key={r.authorId} className={`border-b border-border last:border-0 ${r.ranked ? "" : "text-ink-3"}`}>
-                    <td className="px-4 py-2.5">{r.ranked ? i + 1 : <span title="Too few graded calls to rank">–</span>}</td>
-                    <th scope="row" className="px-4 py-2.5 text-left font-normal">
-                      <Link href={`/author/${r.authorId}`} className="inline-flex items-center gap-2 font-medium text-ink hover:underline">
-                        <Avatar name={r.nickname} size={24} />
-                        {r.nickname}
+                  <tr key={r.authorId} className={r.ranked ? "" : "text-ink-3"}>
+                    <td>{r.ranked ? i + 1 : <span title="Too few graded calls to rank">–</span>}</td>
+                    <th scope="row" className="text-left">
+                      <Link href={`/author/${r.authorId}`} className="inline-flex items-center gap-2 font-semibold text-ink hover:text-accent">
+                        <Avatar name={r.nickname} src={r.avatarUrl} size={24} />
+                        {r.displayName ?? r.nickname}
+                        {r.displayName ? <span className="font-medium text-ink-3">@{r.nickname}</span> : null}
                       </Link>
                     </th>
-                    <td className="px-4 py-2.5 text-right font-semibold">{pct(r.hitRate)}</td>
-                    <td className="px-4 py-2.5 text-right">{r.wilsonLower !== null && r.wilsonUpper !== null ? `${pct(r.wilsonLower)}–${pct(r.wilsonUpper)}` : "–"}</td>
-                    <td className="px-4 py-2.5 text-right">
+                    <td className="r font-semibold">{pct(r.hitRate)}</td>
+                    <td className="r">{r.wilsonLower !== null && r.wilsonUpper !== null ? `${pct(r.wilsonLower)}–${pct(r.wilsonUpper)}` : "–"}</td>
+                    <td className="r">
                       {r.hits}/{r.hits + r.misses}
                     </td>
-                    <td className="px-4 py-2.5 text-right">{signedPct(r.meanAlphaPct)}</td>
-                    <td className="px-4 py-2.5 text-right">{r.influenceScore !== null ? r.influenceScore.toFixed(1) : compact(r.totalLikes)}</td>
+                    <td className="r">
+                      <Change value={r.meanAlphaPct} />
+                    </td>
+                    <td className="r">{measure === "influence" ? reach(r).toFixed(1) : compact(reach(r))}</td>
                   </tr>
                 ))}
               </tbody>

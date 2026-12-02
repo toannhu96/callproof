@@ -43,13 +43,12 @@ export async function getOverview(db: Db) {
  */
 export async function getPopularityVsAccuracy(db: Db, horizon: HorizonKey = PRIMARY_HORIZON) {
   const rows = await db
-    .select({ authorId: authorStats.authorId, hits: authorStats.hits, misses: authorStats.misses, totalLikes: authorStats.totalLikes, influence: authors.influenceScore })
+    .select({ authorId: authorStats.authorId, hits: authorStats.hits, misses: authorStats.misses, totalLikes: authorStats.totalLikes, influence: authors.influenceScore, followers: authors.followers })
     .from(authorStats)
     .innerJoin(authors, eq(authors.id, authorStats.authorId))
     .where(eq(authorStats.horizon, horizon));
-  // Influence Score when known (older rows read it from the page); likes otherwise.
-  const byInfluence = rows.some((r) => r.influence !== null);
-  const popularity = (r: (typeof rows)[number]) => (byInfluence ? (r.influence ?? 0) : r.totalLikes);
+  const measure = reachMeasure(rows);
+  const popularity = (r: (typeof rows)[number]) => (measure === "followers" ? (r.followers ?? 0) : measure === "influence" ? (r.influence ?? 0) : r.totalLikes);
   const withCalls = rows.filter((r) => r.hits + r.misses > 0).sort((x, y) => popularity(y) - popularity(x));
   if (withCalls.length < 10) return null;
   const cut = Math.max(1, Math.round(withCalls.length * 0.2));
@@ -58,7 +57,18 @@ export async function getPopularityVsAccuracy(db: Db, horizon: HorizonKey = PRIM
     const decided = list.reduce((s, r) => s + r.hits + r.misses, 0);
     return { authors: list.length, hits, decided, hitRate: decided > 0 ? hits / decided : null };
   };
-  return { topByLikes: pool(withCalls.slice(0, cut)), everyoneElse: pool(withCalls.slice(cut)), horizon, measure: byInfluence ? ("influence" as const) : ("likes" as const) };
+  return { topByLikes: pool(withCalls.slice(0, cut)), everyoneElse: pool(withCalls.slice(cut)), horizon, measure };
+}
+
+/**
+ * How reach is measured for a set of authors: CoinMarketCap followers when the
+ * post pages gave them, the Influence Score for rows from an earlier version,
+ * and likes on the author's calls otherwise.
+ */
+export function reachMeasure(rows: { followers: number | null; influence?: number | null; influenceScore?: number | null }[]): "followers" | "influence" | "likes" {
+  if (rows.some((r) => r.followers !== null)) return "followers";
+  if (rows.some((r) => (r.influence ?? r.influenceScore ?? null) !== null)) return "influence";
+  return "likes";
 }
 
 /** How each verdict label has actually performed. */
@@ -92,6 +102,7 @@ const callColumns = {
   drift24hPct: calls.drift24hPct,
   authorId: authors.id,
   nickname: authors.nickname,
+  displayName: authors.displayName,
   avatarUrl: authors.avatarUrl,
   coinId: coins.id,
   symbol: coins.symbol,
@@ -142,7 +153,9 @@ export async function getLeaderboard(db: Db, horizon: HorizonKey = PRIMARY_HORIZ
     .select({
       authorId: authors.id,
       nickname: authors.nickname,
+      displayName: authors.displayName,
       avatarUrl: authors.avatarUrl,
+      followers: authors.followers,
       graded: authorStats.graded,
       hits: authorStats.hits,
       misses: authorStats.misses,

@@ -3,78 +3,107 @@
 @custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
 
 /*
- * Design tokens. Light values on :root; dark values under the OS preference
- * (unless the viewer forced light) and again under the explicit toggle.
+ * Design tokens, taken from CoinMarketCap's own stylesheet (read live on 2026-12-02):
+ * Inter; text #0D1421 / #616E85; blue #3861FB; green #16C784; red #EA3943;
+ * borders #EFF2F5; surfaces #FFFFFF / #F8FAFD; radii 8 / 12 / 16; night theme on #0D1421.
+ *
+ * Two deliberate departures, both for WCAG AA contrast on small text:
+ * green and red text use CMC's darker steps (green-700, red-600) on light surfaces,
+ * and the vivid steps are kept for icons and marks.
+ *
+ * Light values on :root; dark values under the OS preference (unless the viewer
+ * forced light) and again under the explicit toggle.
  */
 :root {
   color-scheme: light;
-  --bg: #f6f5f2;
-  --surface: #fcfcfb;
-  --surface-2: #f0efec;
-  --border: #dedcd6;
-  --text: #0b0b0b;
-  --text-2: #52514e;
-  --text-3: #5f5e59;
-  --accent: #1c5cab;
-  --accent-soft: #e3eefc;
-  --series-1: #2a78d6;
-  --series-muted: #a3a29b;
-  --good: #0b7a0b;
-  --good-soft: #e4f4e4;
-  --bad: #c22f2f;
-  --bad-soft: #fbe6e6;
+  --bg: #ffffff;
+  --surface: #ffffff;
+  --surface-2: #f8fafd;
+  --border: #eff2f5;
+  --border-strong: #cfd6e4;
+  --text: #0d1421;
+  --text-2: #58667e;
+  --text-3: #616e85;
+  --brand: #3861fb;
+  --brand-hover: #2444d4;
+  --accent: #3861fb;
+  --accent-strong: #2444d4;
+  --accent-soft: #f0f6ff;
+  --series-1: #3861fb;
+  --series-muted: #a6b0c3;
+  --good: #0d734c;
+  --good-vivid: #16c784;
+  --good-soft: #defbf0;
+  --bad: #cb1620;
+  --bad-vivid: #ea3943;
+  --bad-soft: #fce6e8;
   --warn: #8a5a00;
-  --warn-soft: #fdf0d2;
-  --neutral-soft: #ecebe7;
-  --ring: #2a78d6;
+  --warn-soft: #fff3dc;
+  --neutral-soft: #eff2f5;
+  --ring: #3861fb;
+  --shadow-card: 0 1px 2px 0 rgba(88, 102, 126, 0.12), 0 4px 24px 0 rgba(88, 102, 126, 0.08);
 }
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
     color-scheme: dark;
-    --bg: #121211;
-    --surface: #1a1a19;
-    --surface-2: #242423;
-    --border: #383835;
-    --text: #f0efec;
-    --text-2: #c3c2b7;
-    --text-3: #9a998f;
-    --accent: #86b6ef;
-    --accent-soft: #16304f;
-    --series-1: #3987e5;
-    --series-muted: #6f6e69;
-    --good: #3fc23f;
-    --good-soft: #123312;
-    --bad: #f07f7f;
-    --bad-soft: #3d1717;
-    --warn: #fab219;
-    --warn-soft: #3a2b05;
-    --neutral-soft: #2b2b29;
-    --ring: #6da7ec;
+    --bg: #0d1421;
+    --surface: #171924;
+    --surface-2: #222531;
+    --border: #323546;
+    --border-strong: #40424e;
+    --text: #ffffff;
+    --text-2: #a1a7bb;
+    --text-3: #a1a7bb;
+    --brand: #3861fb;
+    --brand-hover: #6188ff;
+    --accent: #6188ff;
+    --accent-strong: #acbdfb;
+    --accent-soft: #1e274f;
+    --series-1: #6188ff;
+    --series-muted: #616e85;
+    --good: #16c784;
+    --good-vivid: #16c784;
+    --good-soft: #173c37;
+    --bad: #f0737a;
+    --bad-vivid: #ea3943;
+    --bad-soft: #411f2a;
+    --warn: #f5b544;
+    --warn-soft: #3d2e12;
+    --neutral-soft: #2b2f3e;
+    --ring: #6188ff;
+    --shadow-card: none;
   }
 }
 
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --bg: #121211;
-  --surface: #1a1a19;
-  --surface-2: #242423;
-  --border: #383835;
-  --text: #f0efec;
-  --text-2: #c3c2b7;
-  --text-3: #9a998f;
-  --accent: #86b6ef;
-  --accent-soft: #16304f;
-  --series-1: #3987e5;
-  --series-muted: #6f6e69;
-  --good: #3fc23f;
-  --good-soft: #123312;
-  --bad: #f07f7f;
-  --bad-soft: #3d1717;
-  --warn: #fab219;
-  --warn-soft: #3a2b05;
-  --neutral-soft: #2b2b29;
-  --ring: #6da7ec;
+  --bg: #0d1421;
+  --surface: #171924;
+  --surface-2: #222531;
+  --border: #323546;
+  --border-strong: #40424e;
+  --text: #ffffff;
+  --text-2: #a1a7bb;
+  --text-3: #a1a7bb;
+  --brand: #3861fb;
+  --brand-hover: #6188ff;
+  --accent: #6188ff;
+  --accent-strong: #acbdfb;
+  --accent-soft: #1e274f;
+  --series-1: #6188ff;
+  --series-muted: #616e85;
+  --good: #16c784;
+  --good-vivid: #16c784;
+  --good-soft: #173c37;
+  --bad: #f0737a;
+  --bad-vivid: #ea3943;
+  --bad-soft: #411f2a;
+  --warn: #f5b544;
+  --warn-soft: #3d2e12;
+  --neutral-soft: #2b2f3e;
+  --ring: #6188ff;
+  --shadow-card: none;
 }
 
 @theme inline {
@@ -82,19 +111,26 @@
   --color-surface: var(--surface);
   --color-surface-2: var(--surface-2);
   --color-border: var(--border);
+  --color-border-strong: var(--border-strong);
   --color-ink: var(--text);
   --color-ink-2: var(--text-2);
   --color-ink-3: var(--text-3);
+  --color-brand: var(--brand);
+  --color-brand-hover: var(--brand-hover);
   --color-accent: var(--accent);
+  --color-accent-strong: var(--accent-strong);
   --color-accent-soft: var(--accent-soft);
   --color-good: var(--good);
+  --color-good-vivid: var(--good-vivid);
   --color-good-soft: var(--good-soft);
   --color-bad: var(--bad);
+  --color-bad-vivid: var(--bad-vivid);
   --color-bad-soft: var(--bad-soft);
   --color-warn: var(--warn);
   --color-warn-soft: var(--warn-soft);
   --color-neutral-soft: var(--neutral-soft);
-  --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --shadow-card: var(--shadow-card);
+  --font-sans: var(--font-inter), Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
   --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 }
 
@@ -107,7 +143,45 @@ html {
 body {
   min-height: 100dvh;
   font-family: var(--font-sans);
+  font-size: 15px;
   line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Tables, CoinMarketCap style: small bold headers, medium-weight cells, hairline rows. */
+.cmc-table {
+  width: 100%;
+  font-size: 14px;
+}
+.cmc-table thead th {
+  padding: 12px 10px 11px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--text);
+  text-align: left;
+  white-space: nowrap;
+  border-bottom: 1px solid var(--border);
+}
+.cmc-table tbody th,
+.cmc-table tbody td {
+  padding: 14px 10px;
+  font-weight: 500;
+  border-bottom: 1px solid var(--border);
+}
+.cmc-table tbody tr:last-child > * {
+  border-bottom: 0;
+}
+.cmc-table tbody tr:hover > * {
+  background: var(--surface-2);
+}
+.cmc-table .r {
+  text-align: right;
+}
+.cmc-table tr > :first-child {
+  padding-left: 16px;
+}
+.cmc-table tr > :last-child {
+  padding-right: 16px;
 }
 
 /* Numbers line up in columns everywhere. */

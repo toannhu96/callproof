@@ -88,7 +88,12 @@ const num = z.union([z.number(), z.string()]).transform((v, ctx) => {
 
 const rawPostSchema = z.object({
   gravityId: z.string().regex(/^\d{1,20}$/),
-  owner: z.object({ handle: z.string().regex(/^[A-Za-z0-9_.-]{1,64}$/), nickname: z.string().max(100).optional() }),
+  owner: z.object({
+    handle: z.string().regex(/^[A-Za-z0-9_.-]{1,64}$/),
+    nickname: z.string().max(100).optional(),
+    followers: num.optional(),
+    avatar: z.object({ url: z.string().max(500) }).partial().optional(),
+  }),
   textContent: z.string().default(""),
   originalContent: z.string().optional(),
   postTime: num,
@@ -102,6 +107,10 @@ export interface PagePost {
   postId: string;
   handle: string;
   nickname: string | null;
+  /** The author's follower count on CoinMarketCap when the post was read. */
+  followers: number | null;
+  /** Avatar image, only when it is served from CoinMarketCap's own image host. */
+  avatarUrl: string | null;
   postTime: Date;
   text: string;
   /** CoinMarketCap coin ids, main coin first (the first coin tagged in the text). */
@@ -166,6 +175,8 @@ export function parsePostPage(html: string, postId: string): PagePost {
     postId: p.gravityId,
     handle: p.owner.handle,
     nickname: p.owner.nickname?.trim() || null,
+    followers: p.owner.followers ?? null,
+    avatarUrl: /^https:\/\/s[23]\.coinmarketcap\.com\//.test(p.owner.avatar?.url ?? "") ? p.owner.avatar!.url! : null,
     postTime: new Date(p.postTime),
     text: p.textContent.slice(0, 4000),
     coinIds,

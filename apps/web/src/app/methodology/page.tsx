@@ -7,7 +7,7 @@ export const metadata: Metadata = { title: "Methodology", description: "Exactly 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <section className="mb-8">
-      <h2 className="mb-2 text-lg font-semibold">{title}</h2>
+      <h2 className="mb-2 text-lg font-bold">{title}</h2>
       <div className="max-w-prose space-y-3 text-ink-2">{children}</div>
     </section>
   );
@@ -25,6 +25,9 @@ export default function MethodologyPage() {
         <p>A post is stored once. Checking the same link again shows the stored call and changes nothing.</p>
         <p>
           Prices come from the CoinMarketCap API. When a post is checked, its entry price and the prices one hour and one day before are fetched from CoinMarketCap&apos;s 5-minute price history, along with the price at every horizon that has already passed. Once a day the recorder also stores one price for the top {RECORDER.topCoins} coins and {RECORDER.trendingTokens} trending coins.
+        </p>
+        <p>
+          Call pages also show the coin&apos;s price now, from CoinMarketCap&apos;s latest quote. It is refreshed at most every five minutes and is shown for context only: it is never a grade.
         </p>
         <p>Each API call is logged with its endpoint, parameters, HTTP status, credit cost and a SHA-256 hash of the response.</p>
       </Section>

@@ -349,13 +349,16 @@ export async function gradeOnce(
     cmc?: (onReceipt: (r: ApiReceipt) => Promise<void>) => CmcClient;
     /** Grade only these calls (used right after a post link is checked). */
     callIds?: number[];
+    /** Attribute price fetches to this run when the grader does not record its own (recordRun: false). */
+    receiptRunId?: number;
   } = {},
 ): Promise<GradeStats> {
   const now = opts.now ?? new Date();
   const runId = opts.recordRun === false ? null : await startRun(db, "grade", now);
   const stats: GradeStats = { graded: 0, missing: 0, skipped: 0, authorsUpdated: 0 };
   const touchedAuthors = new Set<number>();
-  const cmc = opts.cmc && runId !== null ? opts.cmc(receiptWriter(db, runId)) : null;
+  const priceRunId = runId ?? opts.receiptRunId ?? null;
+  const cmc = opts.cmc && priceRunId !== null ? opts.cmc(receiptWriter(db, priceRunId)) : null;
 
   for (const horizon of HORIZONS) {
     const due = await db
@@ -371,7 +374,7 @@ export async function gradeOnce(
         const at = new Date(c.postTime.getTime() + horizon.ms);
         return c.coinId === BTC_ID ? [{ coinId: c.coinId, at }] : [{ coinId: c.coinId, at }, { coinId: BTC_ID, at }];
       });
-      await ensurePrices(db, cmc, wants, runId, now);
+      await ensurePrices(db, cmc, wants, priceRunId, now);
     }
 
     for (const call of due) {
@@ -570,7 +573,28 @@ export async function ingestPost(
   const result: CheckResult = { status: "created", postId: post.postId, callId: null, creditsUsed: 0 };
 
   const existing = await findCallState(db, post.postId);
-  if (existing) return { ...result, ...existing };
+  if (existing) {
+    // Keep the author's public profile figures current; the post itself is never changed.
+    await db.update(authors).set({ displayName: post.nickname, followers: post.followers, avatarUrl: post.avatarUrl }).where(eq(authors.handle, post.handle));
+    // A re-check is also the moment to grade horizons that have come due since (the scheduler runs only daily).
+    if (existing.callId !== null && (await hasDueHorizon(db, existing.callId, now))) {
+      const runId = await startRun(db, "ingest", now);
+      const write = receiptWriter(db, runId);
+      const graded = await gradeOnce(db, {
+        now,
+        recordRun: false,
+        callIds: [existing.callId],
+        cmc: () =>
+          input.cmc(async (r) => {
+            result.creditsUsed += r.creditCount ?? 0;
+            await write(r);
+          }),
+        receiptRunId: runId,
+      });
+      await finishRun(db, runId, { ...result, ...existing, ...graded } as unknown as Record<string, unknown>, undefined, now);
+    }
+    return { ...result, ...existing };
+  }
   if (post.coinIds.length === 0) return { ...result, status: "no_coin" };
 
   const runId = await startRun(db, "ingest", now);
@@ -599,8 +623,8 @@ export async function ingestPost(
 
     const [author] = await db
       .insert(authors)
-      .values({ nickname: post.handle, handle: post.handle })
-      .onConflictDoUpdate({ target: authors.nickname, set: { handle: post.handle } })
+      .values({ nickname: post.handle, handle: post.handle, displayName: post.nickname, followers: post.followers, avatarUrl: post.avatarUrl })
+      .onConflictDoUpdate({ target: authors.nickname, set: { handle: post.handle, displayName: post.nickname, followers: post.followers, avatarUrl: post.avatarUrl } })
       .returning({ id: authors.id });
     const inserted = await db
       .insert(posts)
@@ -642,10 +666,75 @@ export async function ingestPost(
   }
 }
 
+/** True when a horizon of this call has passed and has no outcome row yet. */
+async function hasDueHorizon(db: Db, callId: number, now: Date): Promise<boolean> {
+  const [call] = await db.select({ postTime: calls.postTime }).from(calls).where(eq(calls.id, callId)).limit(1);
+  if (!call) return false;
+  const done = new Set((await db.select({ horizon: outcomes.horizon }).from(outcomes).where(eq(outcomes.callId, callId))).map((o) => o.horizon));
+  return HORIZONS.some((h) => call.postTime.getTime() + h.ms <= now.getTime() && !done.has(h.key));
+}
+
 /** What we already know about a post: its call, or why it has none. Null if the post is new. */
 async function findCallState(db: Db, postId: string): Promise<{ status: CheckStatus; callId: number | null } | null> {
   const [row] = await db.select({ classStatus: posts.classStatus, callId: calls.id }).from(posts).leftJoin(calls, eq(calls.postId, posts.id)).where(eq(posts.id, postId)).limit(1);
   if (!row) return null;
   if (row.callId !== null) return { status: "existing", callId: row.callId };
   return { status: row.classStatus === "classified" ? "not_a_call" : "pending_classification", callId: null };
+}
+
+/* ------------------------------------------------------------ price now */
+
+export interface CurrentPrice {
+  priceUsd: number;
+  at: Date;
+}
+
+/**
+ * The latest price of each coin, for "price now" on call pages.
+ *
+ * A stored snapshot no older than `maxAgeMs` is reused; the rest are fetched in
+ * one `quotes/latest` call and stored, so however many people open a page, a coin
+ * costs at most one credit per `maxAgeMs`. If CMC refuses, the newest stored
+ * price is returned with its own time, never a guess.
+ */
+export async function currentPrices(
+  db: Db,
+  cmc: ((onReceipt: (r: ApiReceipt) => Promise<void>) => CmcClient) | null,
+  coinIds: number[],
+  opts: { now?: Date; maxAgeMs?: number } = {},
+): Promise<Map<number, CurrentPrice>> {
+  const now = opts.now ?? new Date();
+  const maxAgeMs = opts.maxAgeMs ?? 5 * 60_000;
+  const ids = [...new Set(coinIds)].slice(0, 50);
+  const out = new Map<number, CurrentPrice>();
+  if (ids.length === 0) return out;
+
+  const latest = await db
+    .select({ coinId: priceSnapshots.coinId, at: sql<Date>`max(${priceSnapshots.at})`.mapWith(priceSnapshots.at) })
+    .from(priceSnapshots)
+    .where(and(inArray(priceSnapshots.coinId, ids), lte(priceSnapshots.at, now)))
+    .groupBy(priceSnapshots.coinId);
+  for (const row of latest) {
+    const [snap] = await db.select({ priceUsd: priceSnapshots.priceUsd }).from(priceSnapshots).where(and(eq(priceSnapshots.coinId, row.coinId), eq(priceSnapshots.at, row.at))).limit(1);
+    if (snap) out.set(row.coinId, { priceUsd: snap.priceUsd, at: row.at });
+  }
+
+  const stale = ids.filter((id) => {
+    const p = out.get(id);
+    return !p || now.getTime() - p.at.getTime() > maxAgeMs;
+  });
+  if (stale.length === 0 || !cmc) return out;
+
+  try {
+    const client = cmc(async (r) => {
+      await db.insert(apiReceipts).values({ ...r, runId: null });
+    });
+    const quotes = await client.quotesLatest(stale);
+    const rows = quotes.data.prices.flatMap((q) => (typeof q.priceUsd === "number" && q.priceUsd > 0 ? [{ coinId: q.id, at: now, priceUsd: q.priceUsd, runId: null }] : []));
+    if (rows.length > 0) await db.insert(priceSnapshots).values(rows).onConflictDoNothing();
+    for (const r of rows) out.set(r.coinId, { priceUsd: r.priceUsd, at: r.at });
+  } catch (e) {
+    if (!(e instanceof CmcError)) throw e;
+  }
+  return out;
 }
