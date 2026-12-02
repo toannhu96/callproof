@@ -28,9 +28,6 @@ importers:
       '@electric-sql/pglite':
         specifier: ^0.6.0
         version: 0.6.0
-      '@neondatabase/serverless':
-        specifier: ^1.0.0
-        version: 1.2.1
       '@tr/core':
         specifier: workspace:*
         version: link:../../packages/core
@@ -39,10 +36,13 @@ importers:
         version: link:../../packages/db
       drizzle-orm:
         specifier: ^0.45.4
-        version: 0.45.4(@electric-sql/pglite@0.6.0)(@neondatabase/serverless@1.2.1)
+        version: 0.45.4(@electric-sql/pglite@0.6.0)(@neondatabase/serverless@1.2.1)(postgres@3.4.10)
       next:
         specifier: ^16.4.6
         version: 16.4.6(@playwright/test@1.63.0)(@types/node@22.20.5)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      postgres:
+        specifier: ^3.4.10
+        version: 3.4.10
       react:
         specifier: ^19.2.0
         version: 19.3.1
@@ -105,15 +105,15 @@ importers:
       '@electric-sql/pglite':
         specifier: ^0.6.0
         version: 0.6.0
-      '@neondatabase/serverless':
-        specifier: ^1.0.0
-        version: 1.2.1
       '@tr/core':
         specifier: workspace:*
         version: link:../core
       drizzle-orm:
         specifier: ^0.45.4
-        version: 0.45.4(@electric-sql/pglite@0.6.0)(@neondatabase/serverless@1.2.1)
+        version: 0.45.4(@electric-sql/pglite@0.6.0)(@neondatabase/serverless@1.2.1)(postgres@3.4.10)
+      postgres:
+        specifier: ^3.4.10
+        version: 3.4.10
     devDependencies:
       '@types/node':
         specifier: ^22.0.0
@@ -1683,6 +1683,10 @@ packages:
     resolution: {integrity: sha512-RVHEU9/Pp1Fnjr/MpAJsZoADukCKhfIi15OunEYiGktIkYLkPVvC1sioWolGDS7XByMTx9m/IGbro0Js13zhnQ==}
     engines: {node: ^10 || ^12 || >=14}
 
+  postgres@3.4.10:
+    resolution: {integrity: sha512-BqCyGqTstLoPKOVRaSRpMfxqyLo7vT0Emnj2w+qUBXoMotWHHj9Vau7+7zYkqaY6OgNAJHGxo59OrcUnOqqJnQ==}
+    engines: {node: '>=12'}
+
   publish-browser-extension@6.2.0:
     resolution: {integrity: sha512-yIxoJ54RdTqyfdLrc+8mswCmEeh9x/03JrtF8Ney8zjzKplKgg4fdTs3hRP33IcWImak98yAHSI8ZBVAflsDNg==}
     engines: {node: '>=22.0.0'}
@@ -2452,7 +2456,8 @@ snapshots:
       '@tybys/wasm-util': 0.10.5
     optional: true
 
-  '@neondatabase/serverless@1.2.1': {}
+  '@neondatabase/serverless@1.2.1':
+    optional: true
 
   '@next/env@16.4.6': {}
 
@@ -2816,10 +2821,11 @@ snapshots:
       esbuild: 0.25.12
       tsx: 4.23.15
 
-  drizzle-orm@0.45.4(@electric-sql/pglite@0.6.0)(@neondatabase/serverless@1.2.1):
+  drizzle-orm@0.45.4(@electric-sql/pglite@0.6.0)(@neondatabase/serverless@1.2.1)(postgres@3.4.10):
     optionalDependencies:
       '@electric-sql/pglite': 0.6.0
       '@neondatabase/serverless': 1.2.1
+      postgres: 3.4.10
 
   emoji-regex@8.0.0: {}
 
@@ -3159,6 +3165,8 @@ snapshots:
       nanoid: 3.3.20
       picocolors: 1.1.1
       source-map-js: 1.2.4
+
+  postgres@3.4.10: {}
 
   publish-browser-extension@6.2.0:
     dependencies:

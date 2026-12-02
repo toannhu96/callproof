@@ -1,5 +1,5 @@
 import { LEADERBOARD, PRIMARY_HORIZON, type HorizonKey } from "@tr/core";
-import { and, desc, eq, inArray, lt, or, sql } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, lt, or, sql } from "drizzle-orm";
 import type { Db } from "./client";
 import { apiReceipts, authors, authorStats, calls, coins, meta, outcomes, posts, priceSnapshots, runs, verdicts } from "./schema";
 
@@ -241,7 +241,7 @@ export async function getRecentReceipts(db: Db, limit = 20) {
 }
 
 export async function getCreditsUsedSince(db: Db, since: Date) {
-  const [row] = await db.select({ n: sql<number>`coalesce(sum(${apiReceipts.creditCount}), 0)::int` }).from(apiReceipts).where(sql`${apiReceipts.fetchedAt} >= ${since}`);
+  const [row] = await db.select({ n: sql<number>`coalesce(sum(${apiReceipts.creditCount}), 0)::int` }).from(apiReceipts).where(gte(apiReceipts.fetchedAt, since));
   return row?.n ?? 0;
 }
 

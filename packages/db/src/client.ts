@@ -7,8 +7,8 @@ export type Db = PgDatabase<PgQueryResultHKT, typeof schema>;
 
 export interface DbHandle {
   db: Db;
-  /** "neon" in production, "pglite" for local development and tests. */
-  driver: "neon" | "pglite";
+  /** "postgres" for a server in DATABASE_URL, "pglite" for local development and tests. */
+  driver: "postgres" | "pglite";
   close: () => Promise<void>;
 }
 
@@ -30,17 +30,20 @@ export async function migrate(db: Db): Promise<string[]> {
 
 /**
  * Open the database.
- *  - DATABASE_URL set  -> Neon over HTTP (serverless-friendly, no pool to leak).
+ *  - DATABASE_URL set  -> any Postgres server over TCP with verified TLS (postgres-js).
+ *    One connection per process suits serverless functions; prepared statements
+ *    are off because gateways and poolers (TiDB Cloud's, PgBouncer) often reject them.
  *  - otherwise         -> PGlite, a real Postgres compiled to WASM, in a local folder.
  *    Pass `dataDir: "memory://"` for an ephemeral test database.
  */
 export async function openDb(options: { url?: string; dataDir?: string } = {}): Promise<DbHandle> {
   const url = options.url ?? process.env.DATABASE_URL;
   if (url) {
-    const { neon } = await import("@neondatabase/serverless");
-    const { drizzle } = await import("drizzle-orm/neon-http");
-    const db = drizzle(neon(url), { schema }) as unknown as Db;
-    return { db, driver: "neon", close: async () => {} };
+    const { default: postgres } = await import("postgres");
+    const { drizzle } = await import("drizzle-orm/postgres-js");
+    const client = postgres(url, { ssl: localHost(url) ? false : "verify-full", max: 1, prepare: false, idle_timeout: 20, connect_timeout: 10, onnotice: () => {} });
+    const db = drizzle(client, { schema }) as unknown as Db;
+    return { db, driver: "postgres", close: () => client.end({ timeout: 5 }) };
   }
   const { PGlite } = await import("@electric-sql/pglite");
   const { drizzle } = await import("drizzle-orm/pglite");
@@ -48,6 +51,15 @@ export async function openDb(options: { url?: string; dataDir?: string } = {}): 
   const db = drizzle(client, { schema }) as unknown as Db;
   await migrate(db);
   return { db, driver: "pglite", close: () => client.close() };
+}
+
+/** A server on this machine (e.g. a local Postgres in Docker) usually has no TLS. */
+function localHost(url: string): boolean {
+  try {
+    return ["localhost", "127.0.0.1", "::1", "[::1]"].includes(new URL(url).hostname);
+  } catch {
+    return false;
+  }
 }
 
 /** `<workspace root>/.pglite`, so the web app and the scripts share one local database. */

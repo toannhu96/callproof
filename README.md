@@ -94,6 +94,13 @@ Checks:
 pnpm test
 ```
 
+To run the database tests through the production driver on a real Postgres
+server (each suite creates and drops its own database):
+
+```bash
+TEST_DATABASE_URL=postgresql://user@localhost:5432/postgres pnpm --filter @tr/db test
+```
+
 End-to-end: builds the app and the extension, starts them against stand-in
 CoinMarketCap and OpenAI servers on a throwaway database, and drives the whole
 flow in a browser (extension reports posts, prices from history, classify, grade
@@ -115,7 +122,19 @@ pnpm typecheck
    ```bash
    CMC_PRO_API_KEY=... pnpm probe
    ```
-3. Create a Neon Postgres database, set `DATABASE_URL`, and run `pnpm --filter @tr/db migrate`.
+3. Point `DATABASE_URL` at a Postgres database (Postgres 14+ or compatible; tested on
+   Postgres 16, target TiDB Cloud's Postgres endpoint). TLS is required and verified for
+   any host other than localhost. Apply the schema, then check that the server supports
+   every SQL feature the app uses:
+   ```bash
+   DATABASE_URL='postgresql://…' pnpm --filter @tr/db migrate
+   ```
+   ```bash
+   DATABASE_URL='postgresql://…' pnpm --filter @tr/db smoke
+   ```
+   The smoke check prints PASS or FAIL per feature (`ON CONFLICT`, `RETURNING`,
+   `FILTER`, `jsonb`, `timestamptz`) and per app query, and leaves nothing behind.
+   On Vercel the build also runs the migrations when `DATABASE_URL` is set.
 4. Deploy `apps/web` to Vercel with `CMC_PRO_API_KEY`, `OPENAI_API_KEY`, `DATABASE_URL`, `CRON_SECRET` and `NEXT_PUBLIC_SITE_URL`.
    Leave `POSTS_SOURCE` empty: posts come from the extension.
 5. `apps/web/vercel.json` schedules the recorder every 5 minutes and the grader hourly. If the Vercel plan does not allow 5-minute crons, call the same routes from any scheduler with `Authorization: Bearer $CRON_SECRET`.

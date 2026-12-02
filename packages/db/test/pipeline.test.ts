@@ -1,7 +1,8 @@
 import { createCmcClient, type ApiReceipt, type Classification } from "@tr/core";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { getBadges, getCall, getDataMode, getFeed, getLatestGradedCallId, ingestObservations, getLeaderboard, getOverview, getVerdictScorecard, gradeOnce, openDb, recordOnce, seedDemo, type DbHandle } from "../src";
+import { getBadges, getCall, getDataMode, getFeed, getLatestGradedCallId, ingestObservations, getLeaderboard, getOverview, getVerdictScorecard, gradeOnce, recordOnce, seedDemo, type DbHandle } from "../src";
+import { testDb } from "./test-db";
 import { apiReceipts, calls, outcomes, posts, priceSnapshots, verdicts } from "../src/schema";
 
 const T0 = Date.UTC(2026, 10, 24, 12, 0, 0);
@@ -57,7 +58,7 @@ const classified = (direction: "bullish" | "bearish" | null, isCall = true): Cla
 describe("recorder and grader", () => {
   let handle: DbHandle;
   beforeAll(async () => {
-    handle = await openDb({ dataDir: "memory://" });
+    handle = await testDb();
   });
   afterAll(() => handle.close());
 
@@ -159,7 +160,7 @@ describe("recorder and grader", () => {
 
 describe("demo seed", () => {
   it("builds a labelled demo dataset through the real pipeline, without look-ahead", async () => {
-    const handle = await openDb({ dataDir: "memory://" });
+    const handle = await testDb();
     const result = await seedDemo(handle.db, { days: 6, now: new Date(T0) });
     expect(result.calls).toBeGreaterThan(100);
     expect(await getDataMode(handle.db)).toBe("demo");
@@ -228,7 +229,7 @@ describe("extension observations", () => {
 
   let handle: DbHandle;
   beforeAll(async () => {
-    handle = await openDb({ dataDir: "memory://" });
+    handle = await testDb();
   });
   afterAll(() => handle.close());
 
