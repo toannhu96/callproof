@@ -3,8 +3,6 @@ name: CI
 on:
   push:
   pull_request:
-  schedule:
-    - cron: "17 6 * * *"
 
 permissions:
   contents: read
@@ -34,7 +32,7 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
   live-api:
-    # One real CoinMarketCap call per push and per day; the key never reaches the log.
+    # One real CoinMarketCap call per push; the key never reaches the log.
     runs-on: ubuntu-latest
     if: github.event_name != 'pull_request'
     steps:
